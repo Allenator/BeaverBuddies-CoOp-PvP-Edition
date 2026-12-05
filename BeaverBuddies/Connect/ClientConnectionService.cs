@@ -343,6 +343,8 @@ namespace BeaverBuddies.Connect
             // Set the RNG seed before loading the map
             // The server does the same
             DeterminismService.InitGameStartState(mapBytes);
+            // The host loads it too, and may be at it after this copy is in
+            HostSilence.LoadBegins();
             gameSceneLoader.StartSaveGame(saveRef);
             return true;
         }

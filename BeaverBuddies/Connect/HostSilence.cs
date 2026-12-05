@@ -31,6 +31,22 @@ namespace BeaverBuddies.Connect
         private float _lastUpdate = -1;
         private float _graceUntil;
 
+        /**
+         * A guest loading a save of the host's (a resync's, or a join's reload): the host loads the same save meanwhile,
+         * longer when its game is bigger or it keeps an earlier one in memory, and is quiet until it's in. In the group's
+         * games the host was back 5 to 13 s before its guests. Not silence until the host is heard from again, for half a
+         * minute from the end of this copy's own load, past which a host gone during its load is said to be quiet as ever.
+         */
+        public static void LoadBegins()
+        {
+            _loading = true;
+            _loadedAt = -1;
+        }
+        private static bool _loading;
+        // When this copy's own load ended: its first update since it began
+        private static float _loadedAt = -1;
+        private const float AfterLoadSeconds = 30;
+
         public HostSilence(DialogBoxShower shower, Action leave)
         {
             _shower = shower;
@@ -40,6 +56,13 @@ namespace BeaverBuddies.Connect
         public void Update(double secondsSinceHeard)
         {
             float now = Time.realtimeSinceStartup;
+            if (_loading)
+            {
+                if (_loadedAt < 0) _loadedAt = now;
+                // Heard from since (the host is in its game too), or waited long enough
+                if (secondsSinceHeard >= 2 && now - _loadedAt < AfterLoadSeconds) return;
+                _loading = false;
+            }
             // The first update comes right after the map loaded, a long frame nobody saw
             if (_lastUpdate < 0 || now - _lastUpdate > StallSeconds) _graceUntil = now + StallGraceSeconds;
             _lastUpdate = now;
