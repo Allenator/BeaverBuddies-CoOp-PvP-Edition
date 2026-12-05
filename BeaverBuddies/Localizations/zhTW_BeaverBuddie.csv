@@ -92,6 +92,8 @@ BeaverBuddies.Host.ConnectedClients,"等待客戶端連接…
 BeaverBuddies.Host.DirectConnectClient,"直接連接客戶端",""
 BeaverBuddies.Host.StartGame,"開始遊戲",""
 BeaverBuddies.Host.PlayOnSoon,"所有人回來後將以速度 {0} 繼續。",""
+BeaverBuddies.Settings.FreeReplacedGames,"釋放被取代遊戲的記憶體",""
+BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"合作遊戲中重新載入遊戲後（重新同步、玩家加入、主機開始存檔遊戲），被取代的那局遊戲可能留在記憶體裡，大型聚落會超過 1 GB。開啟後，會把那局遊戲拆散，使其幾乎不占記憶體。只有在其他模組於重新載入後出現異常時才關閉。",""
 BeaverBuddies.Host.InviteFriends,"邀請好友",""
 BeaverBuddies.JoinCoopGame.Success,"已加入！正在接收地圖…",""
 BeaverBuddies.JoinCoopGame.Connecting,"正在連線主機…",""

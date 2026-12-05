@@ -34,6 +34,10 @@ namespace BeaverBuddies.DevTools
 
         // How often a Co-op game's pace line is written, every 10 minutes in a player's game (see Performance.HitchWatch)
         public static double? PaceSeconds { get; internal set; }
+
+        // No array laid over the stray address at the main menu, as on machines that aren't Apple Silicon Macs, to
+        // measure what a replaced game leaves there (see Connect.StrayAddress)
+        public static bool NoStrayAddress { get; internal set; }
     }
 
     // How Plugin.StartMod starts the harness's DLL, once the mod's own patches are in: the harness's own patches and

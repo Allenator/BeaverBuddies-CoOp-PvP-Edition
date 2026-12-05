@@ -92,6 +92,8 @@ BeaverBuddies.Host.ConnectedClients,"等待客户端连接…
 BeaverBuddies.Host.DirectConnectClient,"直接连接客户端",""
 BeaverBuddies.Host.StartGame,"开始游戏",""
 BeaverBuddies.Host.PlayOnSoon,"所有人回来后将以速度 {0} 继续。",""
+BeaverBuddies.Settings.FreeReplacedGames,"释放被替换游戏的内存",""
+BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"合作游戏中重新加载游戏后（重新同步、玩家加入、主机开始存档游戏），被替换的那局游戏可能留在内存里，大型聚落会超过 1 GB。开启后，会把那局游戏拆散，使其几乎不占内存。只有在其他模组在重新加载后出现异常时才关闭。",""
 BeaverBuddies.Host.InviteFriends,"邀请好友",""
 BeaverBuddies.JoinCoopGame.Success,"已加入！正在接收地图…",""
 BeaverBuddies.JoinCoopGame.Connecting,"正在连接主机…",""

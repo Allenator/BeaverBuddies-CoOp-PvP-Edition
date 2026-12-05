@@ -82,6 +82,10 @@ namespace BeaverBuddies
         // "Run in background" says (see Connect.BackgroundPlay); off, the game's own setting applies
         public readonly ModSetting<bool> KeepPlayingInBackground = new(true, Described(nameof(KeepPlayingInBackground)));
 
+        // After a load from a Co-op game (a resync, a join's reload, a host's Start), the game it replaced is taken apart
+        // so that almost none of it stays in memory (see Connect.ReplacedGame); each player's own
+        public readonly ModSetting<bool> FreeReplacedGames = new(true, Described(nameof(FreeReplacedGames)));
+
         // On, a player on another build (see Connect.BuildIdentity) can't join this player's game, nor
         // this player theirs, however they join; off, they're warned and play on, maybe out of sync
         public readonly ModSetting<bool> StrictBuildMatch = new(true, Described(nameof(StrictBuildMatch)));
@@ -105,6 +109,7 @@ namespace BeaverBuddies
         {
             Add(ShowPlayerCursors, nameof(ShowPlayerCursors));
             Add(KeepPlayingInBackground, nameof(KeepPlayingInBackground));
+            Add(FreeReplacedGames, nameof(FreeReplacedGames));
             Add(StrictBuildMatch, nameof(StrictBuildMatch));
             Add(EnableSteamConnection, nameof(EnableSteamConnection));
             Add(ClientConnectionAddress, nameof(ClientConnectionAddress));

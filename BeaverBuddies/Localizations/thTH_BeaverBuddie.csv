@@ -92,6 +92,8 @@ BeaverBuddies.Host.ConnectedClients,"กำลังรอลูกค้าเ�
 BeaverBuddies.Host.DirectConnectClient,"ไคลเอนต์เชื่อมต่อโดยตรง",""
 BeaverBuddies.Host.StartGame,"เริ่มเกม",""
 BeaverBuddies.Host.PlayOnSoon,"จะเล่นต่อที่ความเร็ว {0} เมื่อทุกคนกลับมา",""
+BeaverBuddies.Settings.FreeReplacedGames,"คืนหน่วยความจำของเกมที่ถูกแทนที่",""
+BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"เมื่อเกมโหลดใหม่ในเกมร่วมมือ (การซิงค์ใหม่ ผู้เล่นเข้าร่วม หรือโฮสต์เริ่มเกมที่บันทึกไว้) เกมที่ถูกแทนที่อาจค้างอยู่ในหน่วยความจำ มากกว่าหนึ่งกิกะไบต์ในอาณานิคมขนาดใหญ่ เมื่อเปิดไว้ เกมนั้นจะถูกแยกส่วนจนแทบไม่เหลืออะไร ปิดเฉพาะเมื่อม็อดอื่นทำงานผิดปกติหลังการโหลดใหม่",""
 BeaverBuddies.Host.InviteFriends,"เชิญเพื่อน",""
 BeaverBuddies.JoinCoopGame.Success,"เข้าร่วมแล้ว! กำลังรับแผนที่…",""
 BeaverBuddies.JoinCoopGame.Connecting,"กำลังเชื่อมต่อกับโฮสต์…",

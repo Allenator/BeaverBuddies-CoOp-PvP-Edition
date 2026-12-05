@@ -92,6 +92,8 @@ BeaverBuddies.Host.ConnectedClients,"Очікування клієнтів…
 BeaverBuddies.Host.DirectConnectClient,"Клієнт прямого підключення",""
 BeaverBuddies.Host.StartGame,"Почати гру",""
 BeaverBuddies.Host.PlayOnSoon,"Гра продовжиться зі швидкістю {0}, коли всі повернуться.",""
+BeaverBuddies.Settings.FreeReplacedGames,"Звільняти пам'ять заміненої гри",""
+BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"Коли гра перезавантажується у спільній грі (ресинхронізація, приєднання гравця, запуск збереженої гри хостом), замінена гра може лишитися в пам'яті, у великій колонії понад гігабайт. Якщо ввімкнено, цю гру буде розібрано так, що від неї майже нічого не лишиться. Вимикайте, лише якщо інший мод працює неправильно після перезавантаження.",""
 BeaverBuddies.Host.InviteFriends,"Запросити друзів",""
 BeaverBuddies.JoinCoopGame.Success,"Підключено! Отримання карти…",""
 BeaverBuddies.JoinCoopGame.Connecting,"Підключення до хоста…",""

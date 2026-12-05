@@ -99,6 +99,8 @@ namespace BeaverBuddies
             // We can safely add this regardless of whether tracing is enabled
             // because it will only trace if the config is set to do so.
             containerDefinition.Bind<DesyncDetecterService>().AsSingleton();
+            // The game a load replaced, taken apart once this one is in
+            containerDefinition.Bind<ReplacedGame>().AsSingleton();
 
         }
     }
@@ -114,6 +116,8 @@ namespace BeaverBuddies
             EventIO.Reset();
             // Nothing is being set up to host here, even if a game that was failed to load
             NewGameHosting.SettingUp = false;
+            // No game follows the one a failed load was replacing
+            ReplacedGame.Forget();
 
             Plugin.Log($"Registering Main Menu Services");
             containerDefinition.Bind<ClientConnectionService>().AsSingleton();
@@ -123,6 +127,7 @@ namespace BeaverBuddies
             containerDefinition.Bind<BackgroundPlay>().AsSingleton();
             containerDefinition.Bind<Matchmaking.FriendsOnlyPanel>().AsSingleton();
             containerDefinition.Bind<FirstTimerService>().AsSingleton();
+            containerDefinition.Bind<StrayAddress>().AsSingleton();
             containerDefinition.Bind<ChangeLogService>().AsSingleton();
             containerDefinition.Bind<RegisteredLocalizationService>().AsSingleton();
             containerDefinition.Bind<MultiplayerMapMetadataService>().AsSingleton();

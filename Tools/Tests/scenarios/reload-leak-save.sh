@@ -77,12 +77,12 @@ if [ -n "${BB_ROOTS:-}" ]; then
 fi
 # The heap figures are reported, not checked: Mono's used size under its collector (Boehm) counts the free room in blocks
 # partly in use, and swings by a game's size with nothing left behind. Whether the earlier games are gone is the check.
-# The host may keep one earlier game alive, the first it loaded: a known retention no change has freed yet, which a
-# second load in a run of the game often leaves, single-player too. The guest keeps none: guests are the machines short
-# on memory, and a game kept there costs its whole size. More than that fails. BB_KNOWN_KEPT_HOST and
-# BB_KNOWN_KEPT_GUEST set the limits (1 and 0); 0 for both checks for none, as a fix for the host's would
+# Neither copy keeps an earlier game alive: each is taken apart once it's replaced (Connect.ReplacedGame), and on an
+# Apple Silicon Mac the address a host's network thread points at is reserved (Connect.StrayAddress). Before that the
+# host kept the first game it loaded through most runs. BB_KNOWN_KEPT_HOST and BB_KNOWN_KEPT_GUEST set the limits (0
+# and 0), for a machine where a scrap of a game still shows as alive
 for inst in host client; do
-    if [ $inst == host ]; then known=${BB_KNOWN_KEPT_HOST:-1}; else known=${BB_KNOWN_KEPT_GUEST:-0}; fi
+    if [ $inst == host ]; then known=${BB_KNOWN_KEPT_HOST:-0}; else known=${BB_KNOWN_KEPT_GUEST:-0}; fi
     left=$(said $inst scenes)
     kept=$(echo "$left" | sed -nE 's/^([0-9]+) of.*/\1/p')
     if [ -n "$kept" ] && [ "$kept" -le "$known" ]; then pass "$inst: keeps at most $known of its earlier games ($left)"

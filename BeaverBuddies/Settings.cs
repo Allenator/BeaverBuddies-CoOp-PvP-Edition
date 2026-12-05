@@ -64,6 +64,7 @@ namespace BeaverBuddies
             int.TryParse(Autosaves?.AutosavesKept?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int kept) && kept > 0 ? kept : 12;
         public static bool SkipPausedAutosaves => Autosaves?.SkipPausedAutosaves.Value ?? true;
         public static bool ShouldShowFirstTimerMessage => You?.ShowFirstTimerMessage.Value ?? true;
+        public static bool FreeReplacedGames => Multiplayer?.FreeReplacedGames.Value ?? true;
         // Saved with each game, picked when it's created (see DevTools.DevToolsRule)
         public static bool AllowDevTools => DevTools.DevToolsRule.Allowed;
 

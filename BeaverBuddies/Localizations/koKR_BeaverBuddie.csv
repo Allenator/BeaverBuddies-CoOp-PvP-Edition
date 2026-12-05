@@ -92,6 +92,8 @@ BeaverBuddies.Host.ConnectedClients,"클라이언트 연결 대기 중…
 BeaverBuddies.Host.DirectConnectClient,"다이렉트 연결 클라이언트",""
 BeaverBuddies.Host.StartGame,"게임 시작",""
 BeaverBuddies.Host.PlayOnSoon,"모두가 돌아오면 속도 {0}(으)로 계속합니다.",""
+BeaverBuddies.Settings.FreeReplacedGames,"교체된 게임의 메모리 해제",""
+BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"협동 게임에서 게임을 다시 불러오면(재동기화, 플레이어 참가, 호스트의 저장된 게임 시작) 교체된 게임이 메모리에 남을 수 있으며, 큰 정착지에서는 1기가바이트가 넘습니다. 켜면 그 게임을 분해해 거의 남지 않게 합니다. 다시 불러온 뒤 다른 모드가 오작동할 때만 끄세요.",""
 BeaverBuddies.Host.InviteFriends,"친구 초대",""
 BeaverBuddies.JoinCoopGame.Success,"참가했습니다! 맵을 받고 있습니다…",""
 BeaverBuddies.JoinCoopGame.Connecting,"호스트에 연결하는 중…",""

@@ -92,6 +92,8 @@ BeaverBuddies.Host.ConnectedClients,"クライアントを待っています…
 BeaverBuddies.Host.DirectConnectClient,"ダイレクト接続クライアント",""
 BeaverBuddies.Host.StartGame,"ゲーム開始",""
 BeaverBuddies.Host.PlayOnSoon,"全員が戻ったら速度{0}で再開します。",""
+BeaverBuddies.Settings.FreeReplacedGames,"置き換えられたゲームのメモリを解放",""
+BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"協力プレイでゲームが再読み込みされると(再同期、プレイヤーの参加、ホストによるセーブデータの開始)、置き換えられたゲームがメモリに残ることがあり、大きなコロニーでは1ギガバイトを超えます。オンにすると、そのゲームを分解してほとんど残らないようにします。再読み込みの後にほかのModの動作がおかしくなる場合だけオフにしてください。",""
 BeaverBuddies.Host.InviteFriends,"フレンドを招待",""
 BeaverBuddies.JoinCoopGame.Success,"参加しました！マップを受信中…",""
 BeaverBuddies.JoinCoopGame.Connecting,"ホストに接続中…",""
