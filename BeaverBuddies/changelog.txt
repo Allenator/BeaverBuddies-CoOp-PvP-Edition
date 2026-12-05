@@ -1,3 +1,12 @@
+v1.1.0-1.10.0-allenator.10
+1.1.0-1.10.0-allenator.10
+* Much less memory after a reload: the game that a resync, a player joining or a host's Start replaced no longer stays in memory. Until now a host often carried a whole earlier game through a session, over a gigabyte in a big colony, and every memory freeze took twice as long for it. "Free a replaced game's memory", a Multiplayer setting, turns this off.
+* A tip at the main menu about a Steam launch option (-gc-max-time-slice 3) that makes the game's memory freezes several times shorter. It goes away once the option is in use.
+* After a reload, a guest waits half a minute for the host to finish its own load before saying the host has gone quiet.
+* Fixed a crash when builders delivered to a Trading Post or Power Exchange half whose other half had been demolished.
+* Two players unlocking the same building at the same moment no longer pay its science twice.
+* Tested on Timberborn 1.1.2.9.
+
 v1.1.0-1.10.0-allenator.9
 1.1.0-1.10.0-allenator.9
 * The mod no longer carries its test tools: the build you play is the one the tests run, with nothing test-only in it.
