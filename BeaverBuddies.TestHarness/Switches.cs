@@ -91,6 +91,82 @@ namespace BeaverBuddies.DevTools
             }
         }
 
+        // Every saved game's load started a frame later from a coroutine on the scene loader's own behaviour
+        // (BB_LOAD_LATER=1), and with the stack below where it starts zeroed first (BB_LOAD_SCRUB=1): a load started
+        // inside a game's own update keeps the game it replaces alive more often than one started from that coroutine,
+        // and these tell whether that's what the host's loads (its Start, its resyncs) need
+        [HarmonyPatch(typeof(Timberborn.GameSceneLoading.GameSceneLoader), nameof(Timberborn.GameSceneLoading.GameSceneLoader.StartSaveGame))]
+        static class LoadStart
+        {
+            private static readonly bool Later = Environment.GetEnvironmentVariable("BB_LOAD_LATER") == "1";
+            private static readonly bool Scrub = Environment.GetEnvironmentVariable("BB_LOAD_SCRUB") == "1";
+            // Set while the deferred load goes through, so it isn't deferred again
+            private static bool _passing;
+
+            static bool Prepare() => Later || Scrub;
+
+            static bool Prefix(Timberborn.GameSceneLoading.GameSceneLoader __instance, Timberborn.GameSaveRepositorySystem.SaveReference saveReference)
+            {
+                if (_passing) return true;
+                if (!Later)
+                {
+                    ScrubStack();
+                    return true;
+                }
+                var loader = __instance;
+                BeaverBuddies.Util.TimeoutUtils.RunAfterFrames(ServerHostingUtils.GetMonoBehaviour(loader._sceneLoader), () =>
+                {
+                    if (Scrub) ScrubStack();
+                    _passing = true;
+                    try { loader.StartSaveGame(saveReference); }
+                    finally { _passing = false; }
+                });
+                Plugin.Log($"[Test] The load of {saveReference.SaveName} starts a frame later{(Scrub ? ", the stack below zeroed" : "")}");
+                return false;
+            }
+
+            // About a megabyte of the stack below this frame written with zeros, so a frame pushed there later finds none
+            // of what the frames before left
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            private static void ScrubStack() => Zero(64);
+
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            private static int Zero(int depth)
+            {
+                Span<byte> block = stackalloc byte[16384];
+                block.Clear();
+                return depth <= 0 ? block[0] : Zero(depth - 1) + block[1];
+            }
+        }
+
+        // BB_DISMANTLE: the game being replaced listed as a saved game's load starts from it (see TestHarness.CaptureForDismantle)
+        [HarmonyPatch(typeof(Timberborn.GameSceneLoading.GameSceneLoader), nameof(Timberborn.GameSceneLoading.GameSceneLoader.StartSaveGame))]
+        static class DismantleCapture
+        {
+            static bool Prepare() => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BB_DISMANTLE"));
+
+            [HarmonyPriority(Priority.First)]
+            static void Prefix()
+            {
+                try { if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex == 2) TestHarness.Current?.CaptureForDismantle(); }
+                catch (Exception e) { Plugin.Log($"[Test] dismantle: listing failed: {e.Message}"); }
+            }
+        }
+
+        // A host with no WebRTC listener (BB_NO_WEBRTC_LISTENER=1): no room held on the signaling Worker, and none of its
+        // threads and tasks, for telling what of the host's networking keeps a game. Its loop waiting on it just waits
+        [HarmonyPatch(typeof(BeaverBuddies.WebRtc.WebRtcListener), nameof(BeaverBuddies.WebRtc.WebRtcListener.Start))]
+        static class NoWebRtcListener
+        {
+            static bool Prepare() => Environment.GetEnvironmentVariable("BB_NO_WEBRTC_LISTENER") == "1";
+
+            static bool Prefix()
+            {
+                Plugin.Log("[Test] The WebRTC listener isn't started");
+                return false;
+            }
+        }
+
         // The guest's connection over TCP can behave as a Steam session does as it closes, as the host's can (see
         // HarnessStarter and LossyCloseStream)
         [HarmonyPatch(typeof(ClientConnectionService), "TryToConnect", typeof(ISocketStream))]

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A mod of its own, for measuring the game with no BeaverBuddies in it: the few test harness commands a reload
+       measurement needs (Probe.cs), no Harmony and no patches. Built and installed into a home by
+       Tools/Tests/experiments/vanilla-reload-retain.sh -->
+
+  <Import Project="..\..\BeaverBuddies\env.props" Condition="Exists('..\..\BeaverBuddies\env.props')" />
+  <Import Project="..\..\BeaverBuddies\env.props.unix-template" Condition="!Exists('..\..\BeaverBuddies\env.props')" />
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>BBProbe</AssemblyName>
+    <RootNamespace>BBProbe</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TimberbornManagedPath>$(TimberbornDataPath)Managed\</TimberbornManagedPath>
+    <ProbeOutputPath>$(DocumentsPath)Timberborn\Mods\BBProbe\version-1.1\</ProbeOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" ExcludeAssets="runtime">
+      <PrivateAssets>all</PrivateAssets>
+      <PublicizeCompilerGenerated>false</PublicizeCompilerGenerated>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="$(TimberbornManagedPath)Bindito.Core.dll" Private="false" />
+    <Reference Include="$(TimberbornManagedPath)UnityEngine.dll" Private="false" />
+    <Reference Include="$(TimberbornManagedPath)UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(TimberbornManagedPath)Timberborn.*.dll" Publicize="true" Private="false" />
+  </ItemGroup>
+
+  <!-- Installed when a DocumentsPath is given, into that home's Mods folder -->
+  <Target Name="InstallProbe" AfterTargets="Build" Condition="'$(InstallProbe)' == 'true'">
+    <Copy SourceFiles="$(TargetPath);manifest.json" DestinationFolder="$(ProbeOutputPath)" />
+    <Message Importance="High" Text="$(TargetFileName) -&gt; $(ProbeOutputPath)" />
+  </Target>
+
+</Project>

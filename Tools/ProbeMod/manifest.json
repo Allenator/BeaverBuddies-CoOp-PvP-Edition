@@ -1,0 +1,8 @@
+{
+  "Name": "BeaverBuddies test probe",
+  "Version": "0.1.0",
+  "Id": "bbprobe",
+  "MinimumGameVersion": "1.1.0.0",
+  "Description": "Test-only: a few of BeaverBuddies' test harness commands, to measure the game with no other mod in it.",
+  "RequiredMods": []
+}

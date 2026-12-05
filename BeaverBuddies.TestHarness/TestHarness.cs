@@ -79,6 +79,8 @@ namespace BeaverBuddies.DevTools
             VisualElementLoader visualElementLoader, Bindito.Core.IContainer container)
         {
             _container = container;
+            SlotWatch.Start();
+            ReserveHotAddress();
             _visualElementLoader = visualElementLoader;
             _panelStack = panelStack;
             _gameModeSpecService = gameModeSpecService;
@@ -131,9 +133,44 @@ namespace BeaverBuddies.DevTools
             if (Current == this) Current = null;
         }
 
-        public void UpdateSingleton()
+        // The address of a local of this update's own frame: stackfree scans the main thread's stack from here up, the
+        // game's and Unity's frames, not the frames of the harness command running below it
+        private static long _updateFrame;
+
+        public unsafe void UpdateSingleton()
         {
+            long here = 0;
+            _updateFrame = (long)&here;
             Current = this;
+            // stackfree's work, here before any harness command runs, so no frame of the harness's own is on the stack as
+            // the heap is collected
+            if (_allOwn != null)
+            {
+                try { Plugin.Log($"[Test] stackfreeall: {FreeAllFromStacks()}"); }
+                catch (Exception e) { Plugin.Log($"[Test] stackfreeall failed: {e.ToString().Replace('\n', ' ')}"); }
+            }
+            if (_cleanPending)
+            {
+                _cleanPending = false;
+                try { Plugin.Log($"[Test] cleancheck: {CleanCheck()}"); }
+                catch (Exception e) { Plugin.Log($"[Test] cleancheck: failed: {e.Message}"); }
+                ScrubBelow(64);
+            }
+            if (_severPending)
+            {
+                _severPending = false;
+                try { Plugin.Log($"[Test] sever: {Sever()}"); }
+                catch (Exception e) { Plugin.Log($"[Test] sever failed: {e.ToString().Replace('\n', ' ')}"); }
+            }
+            if (_freePending)
+            {
+                _freePending = false;
+                try { Plugin.Log($"[Test] stackfree: {FreeFromStacks()}"); }
+                catch (Exception e) { Plugin.Log($"[Test] stackfree failed: {e.ToString().Replace('\n', ' ')}"); }
+            }
+            if (Active && _zeroFrames > 0) ZeroStep();
+            DismantleStep();
+            LoadWhenJoined();
             if (Active) Chaos.Update();
             if (Active) LeverWatch.Update();
             if (!Active) return;
@@ -582,11 +619,17 @@ namespace BeaverBuddies.DevTools
                 }
                 case "loadsave":
                 {
-                    // loadsave Settlement|Save name (a saved game, loaded alone, as the Load game screen does)
+                    // loadsave Settlement|Save name (a saved game, loaded alone, as the Load game screen does). loadsave
+                    // Settlement|Save name|later: started a frame later from a coroutine on the scene loader's behaviour, as
+                    // a resync's load is (TimeoutUtils.RunAfterFrames, see RehostingService.SaveRehostFile)
                     string[] names = string.Join(" ", a.Skip(1)).Split('|');
                     var saves = Get<Timberborn.GameSaveRepositorySystem.GameSaveRepository>();
                     var settlement = new Timberborn.GameSaveRepositorySystem.SettlementReference(names[0], saves.DefaultSaveDirectory);
-                    _gameSceneLoader.StartSaveGame(new Timberborn.GameSaveRepositorySystem.SaveReference(names[1], settlement));
+                    var save = new Timberborn.GameSaveRepositorySystem.SaveReference(names[1], settlement);
+                    var loader = _gameSceneLoader;
+                    if (names.Length > 2 && names[2] == "later")
+                        BeaverBuddies.Util.TimeoutUtils.RunAfterFrames(ServerHostingUtils.GetMonoBehaviour(loader._sceneLoader), () => loader.StartSaveGame(save));
+                    else loader.StartSaveGame(save);
                     break;
                 }
                 case "hostsave":
@@ -600,6 +643,23 @@ namespace BeaverBuddies.DevTools
                     NewGameHosting.Pending = true;
                     NewGameHosting.PrepareServer();
                     _gameSceneLoader.StartSaveGame(new Timberborn.GameSaveRepositorySystem.SaveReference(names[1], settlement));
+                    break;
+                }
+                case "hostsavewait":
+                {
+                    // hostsavewait Settlement|Save name: hostsave, but the load only once a guest has connected, 3 s after:
+                    // the guest joins with no game loaded, as with a lobby kept at the main menu
+                    string[] names = string.Join(" ", a.Skip(1)).Split('|');
+                    var saves = Get<Timberborn.GameSaveRepositorySystem.GameSaveRepository>();
+                    var settlement = new Timberborn.GameSaveRepositorySystem.SettlementReference(names[0], saves.DefaultSaveDirectory);
+                    HarnessFlags.HostsMatch = true;
+                    NewGameHosting.Pending = true;
+                    NewGameHosting.PrepareServer();
+                    _loadWhenJoined = new Timberborn.GameSaveRepositorySystem.SaveReference(names[1], settlement);
+                    _joinedAt = -1;
+                    _hooked = false;
+                    _guestWaiting = false;
+                    Plugin.Log("[Test] hostsavewait: the server up, the load waiting for a guest");
                     break;
                 }
                 case "hostsaveflow":
@@ -1075,25 +1135,31 @@ namespace BeaverBuddies.DevTools
                 case "scenes":
                 {
                     // Whether the games before this one are gone: a weak reference to each game's event bus, kept as it's first
-                    // asked about, and how many of the earlier ones a full collection leaves alive
-                    var bus = Get<EventBus>();
-                    if (!SceneBuses.Any(w => ReferenceEquals(w.Target, bus))) SceneBuses.Add(new WeakReference(bus));
+                    // asked about, and how many of the earlier ones a full collection leaves alive. scenes deep: five rounds of
+                    // collecting and finalizing first, as a chain of objects with finalizers lets go of one more each round
+                    var bus = CurrentBus();
+                    if (bus != null && !SceneBuses.Any(w => ReferenceEquals(w.Target, bus))) SceneBuses.Add(new WeakReference(bus));
                     bus = null;
+                    for (int round = a.Length > 1 && a[1] == "deep" ? 5 : 1; round > 0; round--)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
                     GC.Collect();
-                    GC.WaitForPendingFinalizers();
-                    GC.Collect();
-                    var current = Get<EventBus>();
+                    var current = CurrentBus();
                     int earlier = SceneBuses.Count(w => !ReferenceEquals(w.Target, current));
                     int alive = SceneBuses.Count(w => w.IsAlive && !ReferenceEquals(w.Target, current));
-                    Plugin.Log($"[Test] scenes: {alive} of {earlier} earlier games alive");
+                    // Which ones, numbered from 1 in the order they were first asked about
+                    var which = SceneBuses.Select((w, i) => (w, i)).Where(p => p.w.IsAlive && !ReferenceEquals(p.w.Target, current)).Select(p => p.i + 1);
+                    Plugin.Log($"[Test] scenes: {alive} of {earlier} earlier games alive [alive: {string.Join(" ", which)}] ({GC.CollectionCount(0)} collections)");
                     break;
                 }
                 case "roots":
                 {
                     // What keeps the earliest earlier game "scenes" saw alive: the shortest chain of fields to its event bus from
                     // a static field of any assembly or from a live behaviour, not through this game's singletons. A walk of the
-                    // heap, off the main thread, said when it ends. Of a ConditionalWeakTable it follows only the values, as the
-                    // collector holds the keys weakly, and it holds nothing once it ends
+                    // heap, off the main thread, said when it ends. Of a ConditionalWeakTable it follows a value once it has
+                    // reached its key, as the collector does, and it holds nothing once it ends
                     var current = Get<EventBus>();
                     object old = SceneBuses.Select(w => w.Target).FirstOrDefault(t => t != null && !ReferenceEquals(t, current));
                     if (old == null)
@@ -1108,6 +1174,210 @@ namespace BeaverBuddies.DevTools
                     Plugin.Log("[Test] roots: walking");
                     break;
                 }
+                case "stackscan":
+                {
+                    // The walk of roots, but from the objects the main thread's stack points into, alone (StackScan): an
+                    // earlier game reached from them, and from no static field or live object (roots), is held from the
+                    // stack. The stack is read first, before this frame holds the earlier game itself
+                    var stack = StackScan.MainThreadObjects(out string summary);
+                    Plugin.Log($"[Test] stackscan: {summary}");
+                    var current = Get<EventBus>();
+                    var target = new WeakReference(SceneBuses.Select(w => w.Target).FirstOrDefault(t => t != null && !ReferenceEquals(t, current)));
+                    if (!target.IsAlive)
+                    {
+                        Plugin.Log("[Test] stackscan: no earlier game alive");
+                        break;
+                    }
+                    var walk = new HeapWalk(target, stack, Get<SingletonLifecycleService>()._singletonRepository.GetSingletons<object>().Append(current), "stackscan");
+                    new System.Threading.Thread(walk.Run) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
+                    break;
+                }
+                case "stackfreeall":
+                {
+                    // stackfreeall [dry]: the first game's own objects worked out off the main thread (every object its event
+                    // bus reaches that no static, live behaviour or this game reaches), then, at the start of an update once
+                    // that's done, every word on every thread's stack and in every other thread's registers pointing at one of
+                    // them zeroed (dry: only counted), the heap collected, and whether the first game is alive. No search bound:
+                    // a word pointing anywhere into the game counts
+                    if (SceneBuses.Count == 0 || !(SceneBuses[0].Target is EventBus first))
+                    {
+                        Plugin.Log("[Test] stackfreeall: the first game is gone already");
+                        break;
+                    }
+                    _allDry = a.Length > 1 && a[1] == "dry";
+                    var current = Get<EventBus>();
+                    var roots = WalkRoots().Select(r => r.Item2).Where(r => r != null)
+                        .Concat(Get<SingletonLifecycleService>()._singletonRepository.GetSingletons<object>()).Append(current).ToList();
+                    var start = new WeakReference(first);
+                    first = null;
+                    new System.Threading.Thread(() =>
+                    {
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        var reached = Reach(roots, null);
+                        roots.Clear();
+                        var own = start.Target is object bus ? Reach(new List<object> { bus }, reached) : new HashSet<object>(new HeapWalk.ByReference());
+                        StackScan.SetOwn(own);
+                        // BB_ROOTPATHS=1: what reaches the first game's event bus, by kind of root, first
+                        if (Environment.GetEnvironmentVariable("BB_ROOTPATHS") == "1" && start.Target is object target)
+                        {
+                            try { Plugin.Log($"[Test] rootpaths: {RootPaths(target, reached)}"); }
+                            catch (Exception e) { Plugin.Log($"[Test] rootpaths failed: {e.ToString().Replace('\n', ' ')}"); }
+                            target = null;
+                        }
+                        reached.Clear();
+                        reached.TrimExcess();
+                        _allOwn = own;
+                        Plugin.Log($"[Test] stackfreeall: the first game's own objects: {own.Count} ({StackScan.OwnCount} by address), worked out in {clock.Elapsed.TotalSeconds:F0} s");
+                    }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
+                    break;
+                }
+                case "stackfree":
+                    // Every word on every thread's stack, the main thread's too, whose object leads (BB_SCAN_DEPTH fields,
+                    // BB_SCAN_MOST objects on) to the first game scenes marked, zeroed; then, before another frame runs,
+                    // full collections and whether that game is alive. A game that goes was held by those words
+                    // Done at the start of the next update, before any harness command (see UpdateSingleton). stackfree dry:
+                    // the same, the words found but not zeroed, for telling what the zeroing does from what a collection
+                    // outside the harness's command does
+                    _freePending = true;
+                    _freeDry = a.Length > 1 && a[1] == "dry";
+                    break;
+                case "ecdump":
+                {
+                    // What the main thread's execution context holds, which every thread and task started from it captures
+                    // and keeps for its life: its fields, by type, and the async-local values if any
+                    var ec = System.Threading.ExecutionContext.Capture();
+                    string fields = ec == null ? "none (its flow suppressed)" : string.Join(", ", ec.GetType()
+                        .GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+                        .Select(f => $"{f.Name}={f.GetValue(ec)?.GetType().Name ?? "null"}"));
+                    Plugin.Log($"[Test] ecdump: {fields}");
+                    break;
+                }
+                case "closeserver":
+                    // The hosting session ended without leaving the game: its IO closed (the server, its listeners, its
+                    // connections and their threads) and a local one in its place, as Cancel in the hosting box does
+                    BeaverBuddies.IO.EventIO.Set(new BeaverBuddies.IO.LocalEventIO());
+                    Plugin.Log("[Test] closeserver: done");
+                    break;
+                case "rootscan":
+                    // rootscan [zero]: the collector's static roots (the ranges it scans besides stacks and the heap, data
+                    // of the program and its libraries) scanned as the stacks are, each object a word points at searched a
+                    // few fields on for an earlier game's event bus, each hit named by library and symbol; zero: each hit
+                    // written over with zero, then scenes says
+                    Plugin.Log($"[Test] rootscan: {ScanStaticRoots(a.Length > 1 && a[1] == "zero")}");
+                    break;
+                case "threadscan":
+                    // threadscan [zero]: every other thread's stack (from its stack pointer up to its base) scanned as
+                    // stackscan scans the main thread's, each object it points at searched a few fields on for an earlier
+                    // game's event bus, by thread; zero: each word found written over with zero, then scenes says
+                    Plugin.Log($"[Test] threadscan: {ScanThreads(a.Length > 1 && a[1] == "zero")}");
+                    break;
+                case "stackzero":
+                    // stackzero frames [dry]: every frame for that many, each word on the main thread's stack that points at an
+                    // object leading (a few fields on) to an earlier game's event bus written over with zero (dry: only
+                    // counted); then, in the last frame, full collections and which earlier games are alive. Zeroing in the
+                    // frame it's found, as the slot it's in changes from frame to frame. It writes into live frames: test
+                    // copies only
+                    _zeroFrames = I(a[1]);
+                    _zeroDry = a.Length > 2 && a[2] == "dry";
+                    _zeroed = 0;
+                    _zeroRun = 0;
+                    ZeroLog.Clear();
+                    break;
+                case "stackclear":
+                    // The words on the main thread's stack that lead to the earliest earlier game (stackscan's walk, run
+                    // here on this thread), each written over with zero, up to five; scenes, as a command of its own after,
+                    // says whether the game went with them. It writes into frames still live: test copies only
+                    Plugin.Log($"[Test] stackclear: {ClearStackHolds()}");
+                    break;
+                case "cleancheck":
+                    // Which earlier games are alive, checked so the check can't keep one itself: at the next update's
+                    // start, before any harness command's frame is on the stack, the stack below zeroed, the heap collected
+                    // twice, and only then the games' weak references read (scenes reads them before it collects, from
+                    // inside its command's frame, which can show a game one collection longer than it's held)
+                    _cleanPending = true;
+                    break;
+                case "logprobe":
+                {
+                    // Whether a log line leaves Unity's stack constant behind: on a thread of its own, the 16 KB of stack
+                    // below a frame zeroed, then a line logged (Plugin.Log, as TimberNet's loops log before they wait), and
+                    // that stack read again for words whose lower half is 0x5afe5afe, and for pointers into the heap
+                    string result = "no answer";
+                    var probe = new System.Threading.Thread(() => { try { result = LogProbe(); } catch (Exception e) { result = "failed: " + e.Message; } }) { IsBackground = true, Name = "BB log probe" };
+                    probe.Start();
+                    probe.Join(10000);
+                    Plugin.Log($"[Test] logprobe: {result}");
+                    break;
+                }
+                case "heaptypes":
+                    // The live heap by type, after full collections: what an earlier game kept in part is, when its bus
+                    // went but the heap didn't
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    Plugin.Log($"[Test] heaptypes: {StackScan.HeapByType(30)}");
+                    break;
+                case "census":
+                {
+                    // census mark: a weak reference to each singleton of this game (and its event bus to scenes, as scenes
+                    // marks it). census: after full collections, which of them are alive, by type, with a signature of
+                    // the set, so a game kept the same way each time shows the same set and one kept by chance doesn't
+                    if (a.Length > 1 && a[1] == "mark")
+                    {
+                        Plugin.Log($"[Test] census mark: {MarkCensus()} singletons");
+                        break;
+                    }
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    var alive = CensusMarks.Where(m => m.Ref.IsAlive).Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+                    uint signature = 2166136261;
+                    foreach (char c in string.Join(",", alive)) signature = (signature ^ c) * 16777619;
+                    Plugin.Log($"[Test] census: {alive.Count} of {CensusMarks.Count} singletons of the marked game alive, set {signature:x8}: {string.Join(" ", alive.Take(120))}");
+                    break;
+                }
+                case "sever":
+                    // sever [dry]: at the next update's start, every reference field of each singleton census marked
+                    // (the lobby's game's, with BB_CENSUS) set to null (dry: counted), then full collections and what of
+                    // the game is alive: whether a stale word pointing into a game replaced keeps less once its services
+                    // let go of everything, as the mod could have them do after the hop
+                    _severPending = true;
+                    _severDry = a.Length > 1 && a[1] == "dry";
+                    break;
+                case "flushpool":
+                {
+                    // Work on the thread pool's threads, as many items as it may have threads, each a deep recursion over
+                    // its own stack, so a pool thread that sat idle since it last ran has its stack written over; then
+                    // scenes says whether an earlier game went with that
+                    System.Threading.ThreadPool.GetMinThreads(out int min, out _);
+                    int items = Math.Max(64, min * 4);
+                    using var done = new System.Threading.CountdownEvent(items);
+                    for (int i = 0; i < items; i++)
+                        System.Threading.ThreadPool.QueueUserWorkItem(_ => { Paint(400); System.Threading.Thread.Sleep(20); done.Signal(); });
+                    bool all = done.Wait(30000);
+                    Plugin.Log($"[Test] flushpool: {(all ? "done" : "timed out")}, {items} items, min worker threads {min}");
+                    break;
+                }
+                case "flushfinalizer":
+                    // The finalizer thread run deep: objects whose finalizers recurse, collected and finalized
+                    for (int i = 0; i < 10000; i++) new DeepFinalizer();
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    Plugin.Log($"[Test] flushfinalizer: done, {DeepFinalizer.Ran} finalizers run");
+                    break;
+                case "threads":
+                {
+                    // The process's threads, and the thread pool's in use, from its available against its maximum
+                    System.Threading.ThreadPool.GetMaxThreads(out int maxWorkers, out int maxIo);
+                    System.Threading.ThreadPool.GetAvailableThreads(out int freeWorkers, out int freeIo);
+                    Plugin.Log($"[Test] threads: {System.Diagnostics.Process.GetCurrentProcess().Threads.Count} in the process, pool workers busy {maxWorkers - freeWorkers}, pool I/O busy {maxIo - freeIo}");
+                    break;
+                }
+                case "ordersdrop":
+                    // Whether EventOrderFix's table keeps an earlier game alive: its entries for the registries of the earlier
+                    // games scenes saw alive taken out (a weak table should let them go with their games anyway), then
+                    // scenes says whether those games went
+                    Plugin.Log($"[Test] ordersdrop: {DropOrders()} entries of earlier games' registries taken out");
+                    break;
                 case "cwtcheck":
                 {
                     // Whether this runtime's ConditionalWeakTable lets a key go once nothing else holds it, as .NET's does:
@@ -1851,7 +2121,8 @@ namespace BeaverBuddies.DevTools
                 try { types = assembly.GetTypes(); } catch (System.Reflection.ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
                 foreach (var type in types)
                 {
-                    if (type.ContainsGenericParameters || (unity && type.TypeInitializer != null) || type == typeof(TestHarness)) continue;
+                    // Unity's types with a static constructor only if they're among those every game has already set up
+                    if (type.ContainsGenericParameters || (unity && type.TypeInitializer != null && !UnityStatics.Contains(type.FullName)) || type == typeof(TestHarness)) continue;
                     System.Reflection.FieldInfo[] fields;
                     try { fields = type.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic); } catch { continue; }
                     foreach (var field in fields)
@@ -1867,7 +2138,64 @@ namespace BeaverBuddies.DevTools
                 try { name = live is Component c ? c.gameObject.name : live.name; } catch { name = "?"; }
                 roots.Add(($"(live {live.GetType().FullName} on {name})", live));
             }
+            // What Unity holds from native code or the main thread keeps, which no field leads to: the main thread's
+            // queue of posted continuations, and every coroutine started since the copy began that's still alive
+            roots.Add(("(the main thread's SynchronizationContext)", System.Threading.SynchronizationContext.Current));
+            var coroutines = CoroutineWatch.Alive();
+            foreach (var (routine, where) in coroutines) roots.Add(($"(coroutine {where})", routine));
+            Plugin.Log($"[Test] roots: {roots.Count} roots, " + (CoroutineWatch.Watching ? $"{coroutines.Count} coroutines alive of {CoroutineWatch.Count} seen, " : "coroutines not watched (BB_WATCH_COROUTINES), ") +
+                $"synchronization context {System.Threading.SynchronizationContext.Current?.GetType().Name ?? "none"}");
             return roots;
+        }
+
+        // Unity's types with a static constructor whose statics roots reads: ones every game has set up long before (their
+        // events and caches), where reading them runs nothing new
+        private static readonly HashSet<string> UnityStatics = new HashSet<string>
+        {
+            "UnityEngine.Application", "UnityEngine.SceneManagement.SceneManager", "UnityEngine.Camera", "UnityEngine.Canvas",
+            "UnityEngine.Rendering.RenderPipelineManager", "UnityEngine.Display", "UnityEngine.Font", "UnityEngine.Cursor",
+            "UnityEngine.UIElements.UIElementsRuntimeUtility", "UnityEngine.UIElements.UIElementsUtility",
+            "UnityEngine.UIElements.PointerDeviceState", "UnityEngine.UIElements.EventDispatcher", "UnityEngine.UIElements.PanelSettings",
+            "UnityEngine.UIElements.RuntimePanel", "UnityEngine.UIElements.BaseRuntimePanel", "UnityEngine.UIElements.Panel",
+            "UnityEngine.UIElements.UIDocument", "UnityEngine.UIElements.VisualElement", "UnityEngine.UIElements.FocusController",
+            "UnityEngine.UIElements.PointerCaptureHelper", "UnityEngine.UIElements.MouseCaptureController",
+            "UnityEngine.InputSystem.InputSystem", "UnityEngine.EventSystems.EventSystem",
+        };
+
+        /**
+         * Every coroutine a behaviour starts, held weakly with what it is and where it runs: Unity holds a running one
+         * from native code, which no walk of fields finds, so roots adds those still alive. Only with
+         * BB_WATCH_COROUTINES=1: a patch on every coroutine's start is more of the harness in what a copy runs, and how
+         * often a game is kept moves with that.
+         */
+        [HarmonyLib.HarmonyPatch(typeof(MonoBehaviour), nameof(MonoBehaviour.StartCoroutine), new[] { typeof(System.Collections.IEnumerator) })]
+        internal static class CoroutineWatch
+        {
+            private static readonly List<(WeakReference Routine, string Where)> Started = new List<(WeakReference, string)>();
+            // How many it has seen since the copy began
+            internal static int Count;
+
+            internal static readonly bool Watching = Environment.GetEnvironmentVariable("BB_WATCH_COROUTINES") == "1";
+
+            static bool Prepare() => Watching;
+
+            static void Postfix(MonoBehaviour __instance, System.Collections.IEnumerator routine)
+            {
+                if (routine == null) return;
+                string where;
+                try { where = $"{routine.GetType().FullName} on {(__instance ? __instance.gameObject.name : "?")}"; } catch { where = routine.GetType().FullName; }
+                lock (Started)
+                {
+                    if (Started.Count >= 4096) Started.RemoveAll(s => !s.Routine.IsAlive);
+                    Started.Add((new WeakReference(routine), where));
+                    Count++;
+                }
+            }
+
+            internal static List<(object, string)> Alive()
+            {
+                lock (Started) return Started.Select(s => (s.Routine.Target, s.Where)).Where(s => s.Target != null).ToList();
+            }
         }
 
         // roots' walk: breadth first, so the chain it finds is a shortest one
@@ -1877,11 +2205,17 @@ namespace BeaverBuddies.DevTools
             private List<(string Name, object Value)> _roots;
             private List<object> _skip;
 
-            public HeapWalk(WeakReference target, List<(string, object)> roots, IEnumerable<object> skip)
+            // The command it answers for, in its lines (roots, stackscan)
+            private readonly string _label;
+            // The root the chain it found starts at, once it has found one
+            public string FoundRoot;
+
+            public HeapWalk(WeakReference target, List<(string, object)> roots, IEnumerable<object> skip, string label = "roots")
             {
                 _target = target;
                 _roots = roots;
                 _skip = skip.ToList();
+                _label = label;
             }
 
             private class Node
@@ -1891,7 +2225,7 @@ namespace BeaverBuddies.DevTools
                 public string Name;
             }
 
-            private class ByReference : IEqualityComparer<object>
+            internal class ByReference : IEqualityComparer<object>
             {
                 public new bool Equals(object a, object b) => ReferenceEquals(a, b);
                 public int GetHashCode(object o) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
@@ -1908,7 +2242,7 @@ namespace BeaverBuddies.DevTools
                 _roots = null;
                 _skip = null;
                 _fields.Clear();
-                Plugin.Log($"[Test] roots ({clock.Elapsed.TotalSeconds:F0} s): {path ?? "no chain from a static field or a live behaviour"}");
+                Plugin.Log($"[Test] {_label} ({clock.Elapsed.TotalSeconds:F0} s): {path ?? "no chain from a static field or a live behaviour"}");
             }
 
             private string Walk()
@@ -1920,17 +2254,31 @@ namespace BeaverBuddies.DevTools
                 var queue = new Queue<Node>();
                 foreach (var (name, value) in _roots) Enqueue(queue, seen, value, null, name);
                 long visited = 0;
+                // Weak tables' values whose keys the walk hasn't reached yet, by key
+                var keyed = new Dictionary<object, List<(object Value, Node Table, string Name)>>(new ByReference());
                 while (queue.Count > 0)
                 {
                     var node = queue.Dequeue();
-                    if (ReferenceEquals(node.Value, goal)) return Describe(node, visited);
-                    if (++visited % 5000000 == 0) Plugin.Log($"[Test] roots: walked {visited} objects, {queue.Count} queued");
+                    if (ReferenceEquals(node.Value, goal))
+                    {
+                        var root = node;
+                        while (root.Parent != null) root = root.Parent;
+                        FoundRoot = root.Name;
+                        return Describe(node, visited);
+                    }
+                    if (keyed.TryGetValue(node.Value, out var held))
+                    {
+                        keyed.Remove(node.Value);
+                        foreach (var (v, table, name) in held) Enqueue(queue, seen, v, table, name);
+                    }
+                    if (++visited % 5000000 == 0) Plugin.Log($"[Test] {_label}: walked {visited} objects, {queue.Count} queued");
                     object value = node.Value;
                     var type = value.GetType();
+                    // A ConditionalWeakTable's value is alive only while its key is reached some other way, as the collector
+                    // has it (an ephemeron): followed once the walk reaches its key, not before. Following the values of
+                    // every key alive showed cycles, a value leading back to its own key (EventOrderFix's, WalkerSpeedDelegates')
                     if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(System.Runtime.CompilerServices.ConditionalWeakTable<,>))
                     {
-                        // After a full collection an entry left has a live key, so its value is alive because of it: the
-                        // values are followed, named by their keys, and the keys aren't (the collector holds them weakly)
                         if (type.GetField("data", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(value) is Array entries)
                         {
                             var element = entries.GetType().GetElementType();
@@ -1940,7 +2288,13 @@ namespace BeaverBuddies.DevTools
                             {
                                 object key = keyField?.GetValue(entry);
                                 if (key == null || key.GetType() == typeof(object)) continue;
-                                Enqueue(queue, seen, valueField?.GetValue(entry), node, $"[value for a {key.GetType().Name} key]");
+                                string name = $"[value for a {key.GetType().Name} key]";
+                                if (seen.Contains(key)) Enqueue(queue, seen, valueField?.GetValue(entry), node, name);
+                                else
+                                {
+                                    if (!keyed.TryGetValue(key, out var waiting)) keyed[key] = waiting = new List<(object, Node, string)>();
+                                    waiting.Add((valueField?.GetValue(entry), node, name));
+                                }
                             }
                         }
                         continue;
@@ -1955,7 +2309,7 @@ namespace BeaverBuddies.DevTools
                     }
                     if (value is Delegate d)
                     {
-                        Enqueue(queue, seen, d.Target, node, $"(delegate {d.Method.DeclaringType?.Name}.{d.Method.Name})");
+                        Enqueue(queue, seen, d.Target, node, $"(delegate {d.Method?.DeclaringType?.Name ?? "?"}.{d.Method?.Name ?? "(a dynamic method)"})");
                         foreach (var inner in d.GetInvocationList()) if (inner != d) Enqueue(queue, seen, inner, node, "(invocation)");
                         continue;
                     }
@@ -1975,7 +2329,7 @@ namespace BeaverBuddies.DevTools
                 var all = new List<System.Reflection.FieldInfo>();
                 for (var t = type; t != null; t = t.BaseType)
                     all.AddRange(t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)
-                        .Where(f => !f.FieldType.IsPrimitive && !f.FieldType.IsEnum && !f.FieldType.IsPointer));
+                        .Where(f => HoldsReferences(f.FieldType)));
                 return _fields[type] = all.ToArray();
             }
 
@@ -2027,6 +2381,1111 @@ namespace BeaverBuddies.DevTools
 
         // Each game's event bus as "scenes" first saw it
         private static readonly List<WeakReference> SceneBuses = new List<WeakReference>();
+
+        // An object found on a stack, by type, and a delegate by its target's: a delegate made from a dynamic method (as
+        // BeaverBuddies' performance code makes) throws on Method in this runtime
+        private static string Describe(object value) => value is Delegate d ? $"{value.GetType().Name} of a {d.Target?.GetType().Name ?? "static"}" : value.GetType().Name;
+
+        // stackfree: the words zeroed in a method of their own, the stack below scrubbed, then the collections and the check
+        private string FreeFromStacks()
+        {
+            string zeroed = ZeroFirstGameWords();
+            ScrubBelow(64);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var current = CurrentBus();
+            int earlier = SceneBuses.Count(w => !ReferenceEquals(w.Target, current));
+            var alive = SceneBuses.Select((w, i) => (w, i)).Where(p => p.w.IsAlive && !ReferenceEquals(p.w.Target, current)).Select(p => p.i + 1).ToList();
+            return $"{zeroed}; then {alive.Count} of {earlier} earlier games alive [alive: {string.Join(" ", alive)}]";
+        }
+
+        // BB_WORD_DETAIL=1: each word stackfreeall finds, raw, with the words beside it and the frames it lies between
+        private static readonly bool WordDetail = Environment.GetEnvironmentVariable("BB_WORD_DETAIL") == "1";
+
+        // stackfreeall's set of the first game's own objects, once worked out, and whether it only counts
+        private static volatile HashSet<object> _allOwn;
+        private static bool _allDry;
+
+        // stackfreeall at an update's start: the words zeroed in a method of their own, the set let go, the stack below
+        // scrubbed, then the collections and the check
+        private string FreeAllFromStacks()
+        {
+            string zeroed = ZeroOwnWords();
+            // Emptied, not only let go: the set holds every one of the first game's objects, and a word left anywhere that
+            // points at its arrays would keep them all
+            _allOwn.Clear();
+            _allOwn.TrimExcess();
+            _allOwn = null;
+            ScrubBelow(64);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            StackScan.SetOwn(null);
+            return $"{zeroed}; then {AliveLine()}";
+        }
+
+        private string AliveLine()
+        {
+            var current = CurrentBus();
+            int earlier = SceneBuses.Count(w => !ReferenceEquals(w.Target, current));
+            var alive = SceneBuses.Select((w, i) => (w, i)).Where(p => p.w.IsAlive && !ReferenceEquals(p.w.Target, current)).Select(p => p.i + 1).ToList();
+            return $"{alive.Count} of {earlier} earlier games alive [alive: {string.Join(" ", alive)}]";
+        }
+
+        /**
+         * What reaches the first game's event bus, by kind of root, for what holds it beyond what the roots' walk starts
+         * from: every class's static data (closed generic types' too), every thread's thread-statics, the strong GC handles,
+         * the rest of the collector's uncollectable memory, and every thread's stack and registers (this thread's aside),
+         * those pointing at objects of the game's own and those pointing elsewhere apart. Each kind searched on its own,
+         * through no object the walk reached (none of which leads to the bus, or the bus would be among them), with the
+         * first path found. Off the main thread, once stackfreeall has worked out the game's own objects.
+         */
+        private static string RootPaths(object bus, HashSet<object> reached)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var words = StackScan.RuntimeRootWords(out string summary);
+            Plugin.Log($"[Test] rootpaths: {summary}; read in {clock.Elapsed.TotalSeconds:F1} s");
+            var kinds = new Dictionary<string, List<(string, object)>>();
+            var counts = new Dictionary<string, int>();
+            var handleTypes = new Dictionary<string, int>();
+            int dead = 0;
+            void Add(string kind, Func<string> name, object value)
+            {
+                counts[kind] = counts.TryGetValue(kind, out int n) ? n + 1 : 1;
+                if (value == null || value is string || value is Type || reached.Contains(value)) return;
+                // Only from objects alive at the last collection: a dead one's fields can point anywhere
+                if (!StackScan.Marked(value)) { dead++; return; }
+                if (!kinds.TryGetValue(kind, out var list)) kinds[kind] = list = new List<(string, object)>();
+                list.Add((name(), value));
+            }
+            foreach (var w in words)
+            {
+                object value = StackScan.ObjectAt(w.Word);
+                if (w.Category == "handle" && value != null)
+                {
+                    string type = value.GetType().Name;
+                    handleTypes[type] = handleTypes.TryGetValue(type, out int n) ? n + 1 : 1;
+                }
+                Add(w.Category, () => w.Where, value);
+            }
+            words = null;
+            foreach (var (name, from, top, thread) in StackScan.OtherThreads())
+            {
+                foreach (var (address, value) in StackScan.PointeesIn(from, top))
+                    Add(StackScan.IsOwn(value) ? "stack word into the game" : "stack word elsewhere", () => $"{name} #{thread}'s stack, {top - address} below its base, the word {Into(address, value)}{SlotWatch.History(thread, top - address)}", value);
+                foreach (var (register, word, value) in StackScan.RegisterPointees(thread))
+                    Add(StackScan.IsOwn(value) ? "stack word into the game" : "stack word elsewhere", () => $"{name}'s register {register}", value);
+            }
+            var said = new List<string>();
+            // Static data outside the collector's heap isn't searched: it registers no static roots (0 KB) and scans no
+            // library's data (GC_no_dls), so none of it is a root
+            if (kinds.TryGetValue("stack word into the game", out var own))
+            {
+                var each = new List<string>();
+                foreach (var root in own)
+                {
+                    string found = PathTo(bus, new List<(string, object)> { root }, reached, 4_000_000, out int searched, 0, out _);
+                    each.Add(found != null ? $"REACHES IT, {found}" : $"doesn't ({searched} objects searched): {root.Item1}: {Describe(root.Item2)}");
+                }
+                said.Add("each stack word into the game: " + string.Join(" || ", each));
+            }
+            foreach (string kind in new[] { "static", "thread-static", "handle", "uncollectable", "stack word elsewhere", "stack word into the game" })
+            {
+                var roots = kinds.TryGetValue(kind, out var list) ? list : new List<(string, object)>();
+                int explored = 0;
+                string biggest = null;
+                // The statics one root at a time, for which leads into what the walk didn't reach
+                string path = roots.Count == 0 ? null : kind.StartsWith("static")
+                    ? PathTo(bus, roots, reached, 15_000_000, out explored, 40_000_000, out biggest)
+                    : PathTo(bus, roots, reached, 12_000_000, out explored, 0, out _);
+                said.Add($"{kind}: {(counts.TryGetValue(kind, out int all) ? all : 0)} words, {roots.Count} at objects the walk didn't reach; " +
+                    (roots.Count == 0 ? "nothing to search" : path != null ? $"REACHES IT: {path}" : $"none reaches it ({explored} objects searched)") +
+                    (biggest != null ? $"; the most from one: {biggest}" : ""));
+                roots.Clear();
+                roots.TrimExcess();
+            }
+            kinds.Clear();
+            said.Add($"{dead} words at objects the last collection didn't mark, not searched from");
+            said.Add("the handles' targets: " + string.Join(", ", handleTypes.OrderByDescending(h => h.Value).Take(10).Select(h => $"{h.Key} {h.Value}")));
+            return string.Join(" | ", said) + $" ({clock.Elapsed.TotalSeconds:F0} s)";
+        }
+
+        // Where a stack word points in its object: at its start, as a reference does, or so many bytes in (an unaligned
+        // number is no reference)
+        private static string Into(long address, object value)
+        {
+            if (!StackScan.ReadWord(address, out long word)) return "unread";
+            long offset = word - StackScan.AddressOf(value);
+            return offset == 0 ? "at its start" : $"+{offset} into it{(offset % 8 != 0 ? ", unaligned" : "")}";
+        }
+
+        // The first path from any of these roots to the target, by fields, array elements, delegates' targets and a
+        // weak table's values whose keys are reached, through no object in avoid: the root's name and the types on the way
+        // With total set, one root at a time (so many objects from each, so many in all, what one search saw skipped by the
+        // next), and the roots that led to the most objects named. Everything it builds emptied before it returns: a stale
+        // word left pointing at one of its tables would otherwise keep all it holds, the game among it
+        private static string PathTo(object target, List<(string Name, object Value)> roots, HashSet<object> avoid, int most, out int explored, int total, out string biggest)
+        {
+            var parent = new Dictionary<object, object>(new HeapWalk.ByReference());
+            var rootOf = new Dictionary<object, string>(new HeapWalk.ByReference());
+            var queue = new Queue<object>();
+            biggest = null;
+            try
+            {
+                if (total <= 0) return PathFrom(target, roots, avoid, most, out explored, parent, rootOf, queue);
+                explored = 0;
+                var sizes = new List<(string, int)>();
+                foreach (var root in roots)
+                {
+                    if (explored >= total) break;
+                    if (rootOf.ContainsKey(root.Value) || parent.ContainsKey(root.Value)) continue;
+                    string path = PathFrom(target, new List<(string, object)> { root }, avoid, Math.Min(most, total - explored), out int one, parent, rootOf, queue);
+                    explored += one;
+                    queue.Clear();
+                    if (one > 1000) sizes.Add((root.Name, one));
+                    if (path != null) return path;
+                }
+                biggest = string.Join(", ", sizes.OrderByDescending(s => s.Item2).Take(6).Select(s => $"{s.Item1} {s.Item2}"));
+                return null;
+            }
+            finally
+            {
+                parent.Clear(); parent.TrimExcess();
+                rootOf.Clear(); rootOf.TrimExcess();
+                queue.Clear(); queue.TrimExcess();
+            }
+        }
+
+        private static string PathFrom(object target, List<(string Name, object Value)> roots, HashSet<object> avoid, int most, out int explored,
+            Dictionary<object, object> parent, Dictionary<object, string> rootOf, Queue<object> queue)
+        {
+            var fields = new Dictionary<Type, System.Reflection.FieldInfo[]>();
+            explored = 0;
+            foreach (var (name, value) in roots)
+            {
+                if (rootOf.ContainsKey(value)) continue;
+                rootOf[value] = name;
+                queue.Enqueue(value);
+            }
+            void Child(object child, object from)
+            {
+                try
+                {
+                    if (child == null || child is string || child is Type || child is System.Reflection.MemberInfo || child is System.Reflection.Pointer) return;
+                    var type = child.GetType();
+                    if (type == null || type.IsPrimitive || type.IsEnum || avoid.Contains(child) || rootOf.ContainsKey(child) || parent.ContainsKey(child)) return;
+                    parent[child] = from;
+                    queue.Enqueue(child);
+                }
+                catch (Exception) { }
+            }
+            while (queue.Count > 0 && explored < most)
+            {
+                object item = queue.Dequeue();
+                explored++;
+                if (ReferenceEquals(item, target))
+                {
+                    var chain = new List<string>();
+                    object at = item;
+                    while (parent.TryGetValue(at, out var up)) { chain.Add(Describe(at)); at = up; }
+                    chain.Add(Describe(at));
+                    chain.Reverse();
+                    if (chain.Count > 24) chain = chain.Take(12).Append($"... {chain.Count - 22} more ...").Concat(chain.Skip(chain.Count - 10)).ToList();
+                    return $"{rootOf[at]}: {string.Join(" > ", chain)}";
+                }
+                var type = item.GetType();
+                if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(System.Runtime.CompilerServices.ConditionalWeakTable<,>))
+                {
+                    if (type.GetField("data", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(item) is Array entries)
+                    {
+                        var element = entries.GetType().GetElementType();
+                        var keyField = element.GetField("key", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                        var valueField = element.GetField("value", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                        foreach (var entry in entries)
+                        {
+                            object key = keyField?.GetValue(entry), v = valueField?.GetValue(entry);
+                            if (key != null && (avoid.Contains(key) || parent.ContainsKey(key) || rootOf.ContainsKey(key))) Child(v, item);
+                        }
+                    }
+                    continue;
+                }
+                if (item is Array array)
+                {
+                    if (!HoldsReferences(type.GetElementType())) continue;
+                    foreach (var e in array) Child(e, item);
+                    continue;
+                }
+                if (item is Delegate d)
+                {
+                    foreach (var inner in d.GetInvocationList()) { Child(inner.Target, item); if (inner != d) Child(inner, item); }
+                    Child(InvocationArray(d), item);
+                    continue;
+                }
+                if (!fields.TryGetValue(type, out var list))
+                {
+                    var all = new List<System.Reflection.FieldInfo>();
+                    for (var t = type; t != null && t != typeof(object); t = t.BaseType)
+                        all.AddRange(t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)
+                            .Where(f => HoldsReferences(f.FieldType)));
+                    fields[type] = list = all.ToArray();
+                }
+                foreach (var field in list)
+                {
+                    object child;
+                    try { child = field.GetValue(item); } catch { continue; }
+                    Child(child, item);
+                }
+            }
+            return null;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private unsafe string ZeroOwnWords()
+        {
+            var own = _allOwn;
+            var hits = new List<string>();
+            int words = 0;
+            foreach (var (address, value) in StackScan.MainThreadPointees(_updateFrame))
+            {
+                if (!own.Contains(value)) continue;
+                words++;
+                if (!_allDry) *(long*)address = 0;
+                if (hits.Count < 12) hits.Add($"main {StackScan.BelowBase(address)} below its base: {Describe(value)}");
+            }
+            foreach (var (name, from, top, thread) in StackScan.OtherThreads())
+            {
+                foreach (var (address, value) in StackScan.PointeesIn(from, top))
+                {
+                    if (!own.Contains(value)) continue;
+                    words++;
+                    if (!_allDry) *(long*)address = 0;
+                    if (hits.Count < 12) hits.Add($"{name} #{thread} {top - address} below its base: {Describe(value)}{SlotWatch.History(thread, top - address)}{(WordDetail ? StackScan.WordDetail(thread, address, top) : "")}");
+                }
+                foreach (var (register, word, value) in StackScan.RegisterPointees(thread))
+                {
+                    if (!own.Contains(value)) continue;
+                    words++;
+                    bool zeroed = !_allDry && StackScan.ZeroRegister(thread, register, word);
+                    if (hits.Count < 12) hits.Add($"{name} register {register}{(_allDry || zeroed ? "" : " (changed)")}: {Describe(value)}");
+                }
+            }
+            string tls = ClearPoolThreadStatics(own);
+            return (words == 0 ? "no word on any stack or register points into the first game"
+                : $"{words} words pointing into the first game {(_allDry ? "found (dry)" : "zeroed")}: {string.Join("; ", hits)}") + $"; {tls}";
+        }
+
+        // The [ThreadStatic] fields of every assembly's non-generic types, but Unity's types with a static constructor
+        // (reading one off the main thread can run it there)
+        private static List<System.Reflection.FieldInfo> _threadStatics;
+        private static List<System.Reflection.FieldInfo> ThreadStatics()
+        {
+            if (_threadStatics != null) return _threadStatics;
+            var found = new List<System.Reflection.FieldInfo>();
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                bool unity = assembly.GetName().Name.StartsWith("Unity");
+                Type[] types;
+                try { types = assembly.GetTypes(); } catch (System.Reflection.ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
+                foreach (var type in types)
+                {
+                    if (type.ContainsGenericParameters || (unity && type.TypeInitializer != null)) continue;
+                    System.Reflection.FieldInfo[] fields;
+                    try { fields = type.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic); } catch { continue; }
+                    found.AddRange(fields.Where(f => !f.FieldType.IsPrimitive && !f.FieldType.IsEnum && f.IsDefined(typeof(ThreadStaticAttribute), false)));
+                }
+            }
+            return _threadStatics = found;
+        }
+
+        // On the thread pool's threads, each one's [ThreadStatic] values that lead into the first game (the value, or an
+        // object within a few fields of it, among its own objects) cleared on that thread (stackfreeall dry: counted)
+        private static string ClearPoolThreadStatics(HashSet<object> own)
+        {
+            var fields = ThreadStatics();
+            System.Threading.ThreadPool.GetMinThreads(out int min, out _);
+            int items = Math.Max(64, min * 4);
+            var threads = new System.Collections.Concurrent.ConcurrentDictionary<int, bool>();
+            var found = new System.Collections.Concurrent.ConcurrentBag<string>();
+            using var done = new System.Threading.CountdownEvent(items);
+            for (int i = 0; i < items; i++)
+            {
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try
+                    {
+                        if (!threads.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId, true)) return;
+                        foreach (var field in fields)
+                        {
+                            object value;
+                            try { value = field.GetValue(null); } catch { continue; }
+                            if (value == null || !LeadsInto(value, own, 3, 5000)) continue;
+                            found.Add($"pool thread {System.Threading.Thread.CurrentThread.ManagedThreadId}: {field.DeclaringType?.Name}.{field.Name}");
+                            if (!_allDry) { try { field.SetValue(null, null); } catch { } }
+                        }
+                    }
+                    finally
+                    {
+                        System.Threading.Thread.Sleep(20);
+                        done.Signal();
+                    }
+                });
+            }
+            done.Wait(30000);
+            return $"{fields.Count} thread-static fields read on {threads.Count} pool threads, {found.Count} leading into the first game{(_allDry ? "" : " cleared")}" +
+                (found.Count > 0 ? ": " + string.Join("; ", found.Take(8)) : "");
+        }
+
+        // Whether an object, or one within so many fields of it (no more than so many looked at), is among these
+        private static bool LeadsInto(object start, HashSet<object> own, int depth, int most)
+        {
+            var seen = new HashSet<object>(new HeapWalk.ByReference());
+            var level = new List<object> { start };
+            for (int d = 0; d <= depth && level.Count > 0 && seen.Count < most; d++)
+            {
+                var next = new List<object>();
+                foreach (var item in level)
+                {
+                    if (item == null || !seen.Add(item)) continue;
+                    if (own.Contains(item)) return true;
+                    var type = item.GetType();
+                    if (type.IsPrimitive || item is string) continue;
+                    if (item is Array array) { if (!type.GetElementType().IsPrimitive) { int i = 0; foreach (var e in array) { if (e != null && i++ < 256) next.Add(e); } } continue; }
+                    for (var t = type; t != null && t != typeof(object); t = t.BaseType)
+                        foreach (var f in t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                        {
+                            if (f.FieldType.IsPrimitive || f.FieldType.IsEnum || f.FieldType.IsPointer) continue;
+                            object child;
+                            try { child = f.GetValue(item); } catch { continue; }
+                            if (child != null && !(child is ValueType)) next.Add(child);
+                        }
+                }
+                level = next;
+            }
+            return false;
+        }
+
+        // A multicast delegate's own invocation list (Mono's MulticastDelegate.delegates), or null
+        private static readonly System.Reflection.FieldInfo DelegatesField = typeof(MulticastDelegate).GetField("delegates", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        private static object InvocationArray(Delegate d) => d is MulticastDelegate && DelegatesField != null ? DelegatesField.GetValue(d) : null;
+
+        // Whether a value of this type can hold a reference: a class, or a struct with a field that can. A struct with none
+        // (a Vector3, a water column's numbers) is skipped by the walks, which would otherwise box every one they read
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> Referencing = new System.Collections.Concurrent.ConcurrentDictionary<Type, bool>();
+        private static bool HoldsReferences(Type type)
+        {
+            if (type.IsPrimitive || type.IsEnum || type.IsPointer) return false;
+            if (!type.IsValueType) return true;
+            if (Referencing.TryGetValue(type, out bool known)) return known;
+            Referencing[type] = false;
+            bool holds = type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+                .Any(f => f.FieldType != type && HoldsReferences(f.FieldType));
+            Referencing[type] = holds;
+            return holds;
+        }
+
+        // Every object reached from these by fields, array elements and delegates' targets, not entering any already in
+        // avoid; of a ConditionalWeakTable, a value once its key is reached, as the collector does
+        private static HashSet<object> Reach(List<object> starts, HashSet<object> avoid)
+        {
+            var seen = new HashSet<object>(new HeapWalk.ByReference());
+            var keyed = new Dictionary<object, List<object>>(new HeapWalk.ByReference());
+            var queue = new Queue<object>();
+            void Add(object o)
+            {
+                if (o == null || o is string || o is Type || o is System.Reflection.MemberInfo || o is System.Reflection.Pointer) return;
+                var type = o.GetType();
+                if (type.IsPrimitive || type.IsEnum) return;
+                if (avoid != null && avoid.Contains(o)) return;
+                if (seen.Add(o)) queue.Enqueue(o);
+            }
+            var fields = new Dictionary<Type, System.Reflection.FieldInfo[]>();
+            foreach (var o in starts) Add(o);
+            while (queue.Count > 0)
+            {
+                object value = queue.Dequeue();
+                if (keyed.TryGetValue(value, out var held)) { keyed.Remove(value); foreach (var v in held) Add(v); }
+                var type = value.GetType();
+                if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(System.Runtime.CompilerServices.ConditionalWeakTable<,>))
+                {
+                    if (type.GetField("data", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(value) is Array entries)
+                    {
+                        var element = entries.GetType().GetElementType();
+                        var keyField = element.GetField("key", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                        var valueField = element.GetField("value", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                        foreach (var entry in entries)
+                        {
+                            object key = keyField?.GetValue(entry), v = valueField?.GetValue(entry);
+                            if (key == null || v == null) continue;
+                            if (seen.Contains(key) || (avoid != null && avoid.Contains(key))) Add(v);
+                            else { if (!keyed.TryGetValue(key, out var list)) keyed[key] = list = new List<object>(); list.Add(v); }
+                        }
+                    }
+                    continue;
+                }
+                if (value is Array array)
+                {
+                    if (!HoldsReferences(type.GetElementType())) continue;
+                    foreach (var item in array) Add(item);
+                    continue;
+                }
+                if (value is Delegate d)
+                {
+                    foreach (var inner in d.GetInvocationList()) { Add(inner.Target); if (inner != d) Add(inner); }
+                    // The invocation list itself: GetInvocationList gives a copy, and a word left pointing at the real one
+                    // keeps every delegate in it
+                    Add(InvocationArray(d));
+                    continue;
+                }
+                if (!fields.TryGetValue(type, out var list2))
+                {
+                    var all = new List<System.Reflection.FieldInfo>();
+                    for (var t = type; t != null && t != typeof(object); t = t.BaseType)
+                        all.AddRange(t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)
+                            .Where(f => HoldsReferences(f.FieldType)));
+                    fields[type] = list2 = all.ToArray();
+                }
+                foreach (var field in list2)
+                {
+                    object child;
+                    try { child = field.GetValue(value); } catch { continue; }
+                    Add(child);
+                }
+            }
+            // Emptied, so a stale word left pointing at its tables keeps nothing
+            foreach (var held in keyed.Values) held.Clear();
+            keyed.Clear();
+            keyed.TrimExcess();
+            queue.TrimExcess();
+            return seen;
+        }
+
+        // hostsavewait's save, loaded once a guest has connected, and when one did
+        private static Timberborn.GameSaveRepositorySystem.SaveReference _loadWhenJoined;
+        private static float _joinedAt = -1;
+        private static bool _hooked, _guestWaiting;
+
+        private void LoadWhenJoined()
+        {
+            if (_loadWhenJoined == null) return;
+            if (!(BeaverBuddies.IO.EventIO.Get() is BeaverBuddies.IO.ServerEventIO server) || server.NetBase == null) return;
+            if (_joinedAt < 0)
+            {
+                // A guest counts as in only once it has the map, which needs the load: its connection is the server's
+                // "Waiting for map..." as it waits for one to send
+                if (!_hooked) { server.NetBase.OnLog += m => { if (m != null && m.Contains("Waiting for map")) _guestWaiting = true; }; _hooked = true; }
+                if (!_guestWaiting) return;
+                _joinedAt = Time.realtimeSinceStartup;
+                Plugin.Log("[Test] hostsavewait: a guest connected; loading in 3 s");
+                return;
+            }
+            if (Time.realtimeSinceStartup - _joinedAt < 3) return;
+            var save = _loadWhenJoined;
+            _loadWhenJoined = null;
+            Plugin.Log("[Test] hostsavewait: loading");
+            _gameSceneLoader.StartSaveGame(save);
+        }
+
+        /**
+         * BB_DISMANTLE (1, or 2 to empty big arrays and collections too): a game taken apart once it's replaced, so a stray
+         * number that keeps one of its objects keeps little more. As a load from a game starts, the game's singletons and
+         * every entity's components (and its component cache) are listed; in the next game's first update each of them has
+         * every reference field set to null, but any that the new game has too. Whether what a host keeps of an earlier
+         * game shrinks to almost nothing, as the mod could do it.
+         */
+        private static readonly int Dismantle = int.TryParse(Environment.GetEnvironmentVariable("BB_DISMANTLE"), out int dm) ? dm : 0;
+        private static List<object> _dismantle;
+        private static object _dismantleBus;
+
+        internal void CaptureForDismantle()
+        {
+            if (Dismantle == 0) return;
+            var bus = CurrentBus();
+            if (bus == null || ReferenceEquals(bus, _dismantleBus)) return;
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var list = new List<object>(Get<SingletonLifecycleService>()._singletonRepository.GetSingletons<object>());
+            int singletons = list.Count, components = 0, entities = 0;
+            var registryType = HarmonyLib.AccessTools.TypeByName("Timberborn.EntitySystem.EntityRegistry");
+            object registry = typeof(Bindito.Core.IContainer).GetMethods().First(m => m.Name == "GetInstance" && m.IsGenericMethodDefinition && m.GetParameters().Length == 0)
+                .MakeGenericMethod(registryType).Invoke(_container, null);
+            var cacheField = HarmonyLib.AccessTools.Field(HarmonyLib.AccessTools.TypeByName("Timberborn.BaseComponentSystem.BaseComponent"), "_componentCache");
+            if (registry?.GetType().GetField("_entitiesInInstantiationOrder", Any)?.GetValue(registry) is System.Collections.IList found)
+                foreach (object entity in found)
+                {
+                    object cache = entity == null ? null : cacheField?.GetValue(entity);
+                    if (cache == null) continue;
+                    entities++;
+                    list.Add(cache);
+                    if (cache.GetType().GetField("_components", Any)?.GetValue(cache) is System.Collections.IList parts)
+                        foreach (object part in parts) { if (part != null) { list.Add(part); components++; } }
+                }
+            _dismantle = list;
+            _dismantleBus = bus;
+            Plugin.Log($"[Test] dismantle: listed {singletons} singletons and {components} components of {entities} entities in {clock.ElapsedMilliseconds} ms");
+        }
+
+        private void DismantleStep()
+        {
+            if (_dismantle == null) return;
+            var bus = CurrentBus();
+            if (bus == null || ReferenceEquals(bus, _dismantleBus)) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var current = new HashSet<object>(Get<SingletonLifecycleService>()._singletonRepository.GetSingletons<object>(), new HeapWalk.ByReference());
+            if (Dismantle >= 3)
+            {
+                // 3: off the main thread, each type's fields looked up once, and objects with a finalizer left whole (a
+                // finalizer may use its fields)
+                var taken = _dismantle;
+                _dismantle = null;
+                _dismantleBus = null;
+                new System.Threading.Thread(() =>
+                {
+                    try
+                    {
+                        var known = new Dictionary<Type, System.Reflection.FieldInfo[]>();
+                        int done = 0, set = 0, cleared = 0, kept = 0, finalizable = 0;
+                        foreach (object o in taken)
+                        {
+                            if (current.Contains(o)) { kept++; continue; }
+                            var type = o.GetType();
+                            if (!known.TryGetValue(type, out var list))
+                            {
+                                var all = new List<System.Reflection.FieldInfo>();
+                                bool finalizer = type.GetMethod("Finalize", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, Type.EmptyTypes, null)?.DeclaringType != typeof(object);
+                                if (!finalizer)
+                                    for (var at = type; at != null && at != typeof(object) && at != typeof(UnityEngine.Object) && at != typeof(MonoBehaviour); at = at.BaseType)
+                                        all.AddRange(at.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)
+                                            .Where(f => !f.FieldType.IsValueType && !f.FieldType.IsPointer));
+                                known[type] = list = finalizer ? null : all.ToArray();
+                            }
+                            if (list == null) { finalizable++; continue; }
+                            done++;
+                            foreach (var field in list)
+                            {
+                                try
+                                {
+                                    object value = field.GetValue(o);
+                                    if (value == null) continue;
+                                    if (value is Array array && array.Length >= 1024 && HoldsReferences(array.GetType().GetElementType())) { Array.Clear(array, 0, array.Length); cleared++; }
+                                    else if (value is System.Collections.ICollection held && held.Count >= 1024 && !(value is Array) && value.GetType().Namespace == "System.Collections.Generic")
+                                    {
+                                        value.GetType().GetMethod("Clear", Type.EmptyTypes)?.Invoke(value, null);
+                                        cleared++;
+                                    }
+                                    field.SetValue(o, null);
+                                    set++;
+                                }
+                                catch (Exception) { }
+                            }
+                        }
+                        taken.Clear();
+                        taken.TrimExcess();
+                        Plugin.Log($"[Test] dismantle: off the main thread, {set} reference fields of {done} objects set to null, {cleared} big arrays and collections emptied, {kept} objects the new game has too and {finalizable} with a finalizer left alone, in {clock.ElapsedMilliseconds} ms");
+                    }
+                    catch (Exception e) { Plugin.Log($"[Test] dismantle failed: {e.Message}"); }
+                }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "BB dismantle" }.Start();
+                return;
+            }
+            int objects = 0, fields = 0, emptied = 0, shared = 0;
+            foreach (object o in _dismantle)
+            {
+                if (current.Contains(o)) { shared++; continue; }
+                objects++;
+                fields += DismantleFields(o, ref emptied);
+            }
+            _dismantle.Clear();
+            _dismantle.TrimExcess();
+            _dismantle = null;
+            _dismantleBus = null;
+            Plugin.Log($"[Test] dismantle: {fields} reference fields of {objects} objects set to null, {emptied} big arrays and collections emptied, {shared} objects the new game has too left alone, in {clock.ElapsedMilliseconds} ms");
+        }
+
+        private static int DismantleFields(object target, ref int emptied)
+        {
+            int fields = 0;
+            for (var type = target.GetType(); type != null && type != typeof(object) && type != typeof(UnityEngine.Object) && type != typeof(MonoBehaviour); type = type.BaseType)
+                foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                {
+                    if (field.FieldType.IsValueType || field.FieldType.IsPointer) continue;
+                    try
+                    {
+                        if (Dismantle >= 2)
+                        {
+                            object value = field.GetValue(target);
+                            if (value is Array array && array.Length >= 1024 && HoldsReferences(array.GetType().GetElementType())) { Array.Clear(array, 0, array.Length); emptied++; }
+                            else if (value is System.Collections.ICollection held && held.Count >= 1024 && !(value is Array) && value.GetType().Namespace == "System.Collections.Generic")
+                            {
+                                value.GetType().GetMethod("Clear", Type.EmptyTypes)?.Invoke(value, null);
+                                emptied++;
+                            }
+                        }
+                        field.SetValue(target, null);
+                        fields++;
+                    }
+                    catch (Exception) { }
+                }
+            return fields;
+        }
+
+        /**
+         * BB_RESERVE_HOT=1: the heap address Unity's stack constant reads as (0x5afe5afe with a 1 above it, 5.83 GB, where
+         * the first game loaded would lay its big arrays) taken by an array of bytes of the harness's own, kept for good,
+         * before any game loads: arrays of 8 MB made at the main menu until one covers it, the rest let go. Whatever a
+         * thread's stack keeps at that address is then this array, which holds nothing.
+         */
+        private static byte[] _reserved;
+        private static bool _reserveTried;
+
+        private static void ReserveHotAddress()
+        {
+            if (_reserveTried || Environment.GetEnvironmentVariable("BB_RESERVE_HOT") != "1") return;
+            _reserveTried = true;
+            const long Target = 0x15afe5afeL;
+            const int Size = 8 << 20;
+            var spare = new List<byte[]>();
+            long first = 0, last = 0;
+            for (int i = 0; i < 400 && _reserved == null; i++)
+            {
+                var block = new byte[Size];
+                long at = StackScan.AddressOf(block);
+                if (i == 0) first = at;
+                last = at;
+                if (at <= Target && Target < at + Size) _reserved = block;
+                else spare.Add(block);
+            }
+            int made = spare.Count + (_reserved == null ? 0 : 1);
+            spare.Clear();
+            GC.Collect();
+            Plugin.Log($"[Test] reserve: {(_reserved != null ? "covered" : "NOT covered")} 0x{Target:x} after {made} arrays of 8 MB, the first at 0x{first:x}, the last at 0x{last:x}");
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static unsafe string LogProbe()
+        {
+            long marker = 0;
+            long top = ((long)&marker) & ~7L;
+            const int Bytes = 16384;
+            string Read()
+            {
+                int constants = 0, upperOne = 0, heap = 0;
+                var where = new List<string>();
+                for (long at = top - Bytes; at < top - 64; at += 8)
+                {
+                    long word = *(long*)at;
+                    if ((word & 0xffffffffL) == 0x5afe5afeL)
+                    {
+                        constants++;
+                        if (word == 0x15afe5afeL) upperOne++;
+                        if (where.Count < 6) where.Add($"0x{word:x} {top - at} below");
+                    }
+                    else if (StackScan.TypeInto(word) != null) heap++;
+                }
+                return $"{constants} words ending 0x5afe5afe ({upperOne} of them 0x15afe5afe{(where.Count > 0 ? ": " + string.Join(", ", where) : "")}), {heap} words into heap objects";
+            }
+            ScrubBelow(8);
+            string before = Read();
+            Plugin.Log("[Test] logprobe: a line, as a loop logs before it waits");
+            string afterPlugin = Read();
+            ScrubBelow(8);
+            Debug.Log("[Test] logprobe: a line through Unity's own log");
+            string afterUnity = Read();
+            return $"zeroed: {before} | after Plugin.Log: {afterPlugin} | zeroed again, after Debug.Log: {afterUnity}";
+        }
+
+        private static bool _cleanPending;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private string CleanCheck()
+        {
+            ScrubBelow(64);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            string alive = AliveLine();
+            string heap = StackScan.HeapByType(1);
+            return $"{alive}; {heap.Substring(0, Math.Min(heap.Length, 90))}";
+        }
+
+        // stackfree asked for, to be done at the next update's start
+        private static bool _freePending, _freeDry;
+        private static bool _severPending, _severDry;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private string Sever()
+        {
+            int singletons = 0, fields = 0, components = 0;
+            long before = GC.GetTotalMemory(true);
+            // Every entity's components first (the game's entity registry lists them, and each one's component cache
+            // holds its components), while the registry still has them
+            foreach (var (reference, name) in CensusMarks)
+            {
+                if (name != "EntityRegistry" || !(reference.Target is object registry)) continue;
+                components += SeverEntities(registry, ref fields);
+            }
+            foreach (var (reference, _) in CensusMarks) SeverOne(reference, ref singletons, ref fields);
+            ScrubBelow(64);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            long after = GC.GetTotalMemory(true);
+            int alive = CensusMarks.Count(m => m.Ref.IsAlive);
+            return $"{fields} reference fields of {singletons} singletons and {components} entities' components {(_severDry ? "counted (dry)" : "set to null")}; then {alive} of {CensusMarks.Count} singletons alive, " +
+                $"{AliveLine()}, heap {before >> 20} MB before, {after >> 20} MB after";
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void SeverOne(WeakReference reference, ref int singletons, ref int fields)
+        {
+            object singleton = reference.Target;
+            if (singleton == null) return;
+            singletons++;
+            fields += SeverFields(singleton);
+        }
+
+        // Each entity's components, and its component cache, let go of every reference; how many components
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static int SeverEntities(object registry, ref int fields)
+        {
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            if (!(registry.GetType().GetField("_entitiesInInstantiationOrder", Any)?.GetValue(registry) is System.Collections.IList entities)) return 0;
+            var cacheField = HarmonyLib.AccessTools.Field(HarmonyLib.AccessTools.TypeByName("Timberborn.BaseComponentSystem.BaseComponent"), "_componentCache");
+            int components = 0;
+            foreach (object entity in entities.Cast<object>().ToList())
+            {
+                object cache = entity == null ? null : cacheField?.GetValue(entity);
+                if (cache?.GetType().GetField("_components", Any)?.GetValue(cache) is System.Collections.IList list)
+                    foreach (object component in list.Cast<object>().ToList()) { if (component == null) continue; components++; fields += SeverFields(component); }
+                if (cache != null) fields += SeverFields(cache);
+            }
+            return components;
+        }
+
+        // An object's reference fields set to null (counted only, with sever dry); how many
+        private static int SeverFields(object target)
+        {
+            int fields = 0;
+            for (var type = target.GetType(); type != null && type != typeof(object) && type != typeof(UnityEngine.Object); type = type.BaseType)
+                foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                {
+                    if (field.FieldType.IsValueType || field.FieldType.IsPointer) continue;
+                    fields++;
+                    if (_severDry) continue;
+                    try
+                    {
+                        // BB_SEVER_CLEAR=1: what it holds emptied first, an array or a collection, so a stale word left
+                        // pointing at one of those keeps nothing either
+                        if (SeverClear) ClearHeld(field.GetValue(target));
+                        field.SetValue(target, null);
+                    }
+                    catch (Exception) { }
+                }
+            return fields;
+        }
+
+        private static readonly bool SeverClear = Environment.GetEnvironmentVariable("BB_SEVER_CLEAR") == "1";
+
+        private static void ClearHeld(object value)
+        {
+            switch (value)
+            {
+                case null: return;
+                case Array array:
+                    if (HoldsReferences(array.GetType().GetElementType())) Array.Clear(array, 0, array.Length);
+                    return;
+                case System.Collections.IDictionary dictionary when !dictionary.IsReadOnly && !dictionary.IsFixedSize:
+                    dictionary.Clear();
+                    return;
+                case System.Collections.IList list when !list.IsReadOnly && !list.IsFixedSize:
+                    list.Clear();
+                    return;
+            }
+            var type = value.GetType();
+            if (type.IsGenericType && type.Namespace == "System.Collections.Generic")
+                type.GetMethod("Clear", Type.EmptyTypes)?.Invoke(value, null);
+        }
+
+        // stackfree's game: in a static field, not a local, so no frame the scan reads holds it
+        private static EventBus _freeTarget;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private string ZeroFirstGameWords()
+        {
+            _freeTarget = SceneBuses.Count > 0 ? SceneBuses[0].Target as EventBus : null;
+            if (_freeTarget == null) return "the first game is gone already";
+            int depth = int.TryParse(Environment.GetEnvironmentVariable("BB_SCAN_DEPTH"), out int d0) ? d0 : 20;
+            int most = int.TryParse(Environment.GetEnvironmentVariable("BB_SCAN_MOST"), out int m0) ? m0 : 500000;
+            var hits = new List<string>();
+            int failed = 0;
+            failed += ZeroIn("main", StackScan.BelowBase(0), StackScan.MainThreadPointees(_updateFrame), hits, depth, most);
+            foreach (var (name, from, top, thread) in StackScan.OtherThreads())
+            {
+                failed += ZeroIn(name, top, StackScan.PointeesIn(from, top), hits, depth, most);
+                // And its registers, which the collector scans as it holds each thread still
+                foreach (var (register, word, value) in StackScan.RegisterPointees(thread))
+                {
+                    if (!ReferenceEquals(BusWithin(value, depth, most), _freeTarget)) continue;
+                    bool zeroed = !_freeDry && StackScan.ZeroRegister(thread, register, word);
+                    hits.Add($"{name} register {(register < 29 ? "x" + register : register == 29 ? "fp" : "lr")}{(_freeDry || zeroed ? "" : " (changed, not zeroed)")}: {Describe(value)}");
+                }
+            }
+            _freeTarget = null;
+            return (hits.Count == 0 ? "no word on any stack leads to the first game" : $"{hits.Count} words leading to the first game {(_freeDry ? "found (dry)" : "zeroed")}: {string.Join("; ", hits.Take(10))}")
+                + (failed > 0 ? $" ({failed} hits that couldn't be zeroed or named)" : "");
+        }
+
+        // The words of one stack whose objects lead to stackfree's game, zeroed; how many of them failed
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static unsafe int ZeroIn(string thread, long top, List<(long Address, object Value)> pointees, List<string> hits, int depth, int most)
+        {
+            int failed = 0;
+            foreach (var (address, value) in pointees)
+            {
+                if (!ReferenceEquals(BusWithin(value, depth, most), _freeTarget)) continue;
+                try
+                {
+                    if (!_freeDry) *(long*)address = 0;
+                    hits.Add($"{thread} {top - address} below its base: {Describe(value)}");
+                }
+                catch (Exception) { failed++; }
+            }
+            return failed;
+        }
+
+        // rootscan: what the collector's static roots point at that leads to an earlier game, by library and symbol
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private unsafe string ScanStaticRoots(bool zero)
+        {
+            var current = CurrentBus();
+            var roots = StackScan.StaticRoots(out string said);
+            int objects = 0;
+            var leads = new List<string>();
+            foreach (var (from, to) in roots)
+            {
+                foreach (var (address, value) in StackScan.PointeesIn(from & ~7L, to))
+                {
+                    objects++;
+                    var bus = BusWithin(value, 8, 20000);
+                    if (bus == null || ReferenceEquals(bus, current) || !SceneBuses.Any(w => ReferenceEquals(w.Target, bus))) continue;
+                    if (zero) *(long*)address = 0;
+                    leads.Add($"{StackScan.Where(address)}: " + Describe(value));
+                }
+            }
+            return $"{said}, {objects} objects pointed at, {leads.Count} leading to an earlier game{(zero ? " zeroed" : "")}" +
+                (leads.Count > 0 ? ": " + string.Join("; ", leads.Take(12)) : "");
+        }
+
+        // threadscan: what every other thread's stack points at that leads to an earlier game, by thread
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private unsafe string ScanThreads(bool zero)
+        {
+            var current = CurrentBus();
+            // How far each object found is searched (BB_SCAN_DEPTH fields, BB_SCAN_MOST objects): 8 and 20,000 by default
+            int depth = int.TryParse(Environment.GetEnvironmentVariable("BB_SCAN_DEPTH"), out int d0) ? d0 : 8;
+            int most = int.TryParse(Environment.GetEnvironmentVariable("BB_SCAN_MOST"), out int m0) ? m0 : 20000;
+            var threads = StackScan.OtherThreads();
+            var report = new List<string>();
+            int leading = 0;
+            foreach (var (name, from, top, _) in threads)
+            {
+                int objects = 0;
+                var leads = new List<string>();
+                foreach (var (address, value) in StackScan.PointeesIn(from, top))
+                {
+                    objects++;
+                    var bus = BusWithin(value, depth, most);
+                    if (bus == null || ReferenceEquals(bus, current) || !SceneBuses.Any(w => ReferenceEquals(w.Target, bus))) continue;
+                    leading++;
+                    if (zero) *(long*)address = 0;
+                    leads.Add($"{top - address} below its base: " + Describe(value));
+                }
+                if (objects > 0) report.Add($"{name} ({top - from} bytes, {objects} objects" + (leads.Count > 0 ? $", LEADING TO AN EARLIER GAME: {string.Join(", ", leads.Take(6))}" : "") + ")");
+            }
+            return $"{threads.Count} other threads, {leading} words leading to an earlier game{(zero ? " zeroed" : "")}; " + string.Join("; ", report);
+        }
+
+        // stackzero's frames to go, whether it only counts, and what it has done
+        private static int _zeroFrames, _zeroed, _zeroRun;
+        private static bool _zeroDry;
+        private static readonly List<string> ZeroLog = new List<string>();
+
+        // A frame of stackzero: the words found and zeroed in a method of their own, then, in the last frame, the stack
+        // below zeroed (where that method's frames held the delegates) and the check
+        private void ZeroStep()
+        {
+            _zeroRun++;
+            _zeroed += ZeroWords();
+            if (--_zeroFrames > 0) return;
+            ScrubBelow(64);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var current = CurrentBus();
+            int earlier = SceneBuses.Count(w => !ReferenceEquals(w.Target, current));
+            var alive = SceneBuses.Select((w, i) => (w, i)).Where(p => p.w.IsAlive && !ReferenceEquals(p.w.Target, current)).Select(p => p.i + 1).ToList();
+            Plugin.Log($"[Test] stackzero: {_zeroRun} frames, {(_zeroDry ? "found" : "zeroed")} {_zeroed} words leading to an earlier game " +
+                $"({string.Join("; ", ZeroLog)}); {alive.Count} of {earlier} earlier games alive [alive: {string.Join(" ", alive)}]");
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private unsafe int ZeroWords()
+        {
+            var current = CurrentBus();
+            int count = 0;
+            foreach (var (address, value) in StackScan.MainThreadPointees())
+            {
+                var bus = BusWithin(value, 8, 20000);
+                if (bus == null || ReferenceEquals(bus, current) || !SceneBuses.Any(w => ReferenceEquals(w.Target, bus))) continue;
+                if (!_zeroDry) *(long*)address = 0;
+                count++;
+                string slot = $"{StackScan.BelowBase(address)} below the base: " + Describe(value);
+                if (ZeroLog.Count < 10 && !ZeroLog.Contains(slot)) ZeroLog.Add(slot);
+            }
+            return count;
+        }
+
+        // The first event bus within so many fields of an object (of a delegate, its targets), looking at no more than so
+        // many objects
+        private static EventBus BusWithin(object value, int depth, int most)
+        {
+            var seen = new HashSet<object>(new HeapWalk.ByReference());
+            var level = value is Delegate d0 ? d0.GetInvocationList().Select(d => d.Target).Where(t => t != null).ToList() : new List<object> { value };
+            for (int d = 0; d <= depth && level.Count > 0 && seen.Count < most; d++)
+            {
+                var next = new List<object>();
+                foreach (var item in level)
+                {
+                    if (item is EventBus bus) return bus;
+                    if (!seen.Add(item)) continue;
+                    var type = item.GetType();
+                    if (type.IsPrimitive || item is string || item is Type || item is System.Reflection.MemberInfo) continue;
+                    if (item is Array array)
+                    {
+                        if (type.GetElementType().IsPrimitive) continue;
+                        int i = 0;
+                        foreach (var element in array) { if (element != null && i++ < 64) next.Add(element); }
+                        continue;
+                    }
+                    for (var t = type; t != null && t != typeof(object); t = t.BaseType)
+                    {
+                        foreach (var field in t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                        {
+                            if (field.FieldType.IsPrimitive || field.FieldType.IsEnum || field.FieldType.IsPointer) continue;
+                            object child;
+                            try { child = field.GetValue(item); } catch { continue; }
+                            if (child != null && !(child is ValueType)) next.Add(child);
+                        }
+                    }
+                }
+                level = next;
+            }
+            return null;
+        }
+
+        // About 16 KB times so many of the stack below this frame written with zeros
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static int ScrubBelow(int depth)
+        {
+            Span<byte> block = stackalloc byte[16384];
+            block.Clear();
+            return depth <= 0 ? block[0] : ScrubBelow(depth - 1) + block[1];
+        }
+
+        // stackclear: up to five rounds of finding a word on the main thread's stack that leads to the earliest earlier
+        // game and zeroing it. Words in frames still live, but ones that point into a game no longer played
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private unsafe string ClearStackHolds()
+        {
+            var cleared = new List<string>();
+            for (int round = 0; round < 5; round++)
+            {
+                string root = FindStackHold();
+                if (root == null) break;
+                var match = Regex.Match(root, "at 0x([0-9a-f]+)");
+                if (!match.Success) break;
+                long address = long.Parse(match.Groups[1].Value, NumberStyles.HexNumber);
+                *(long*)address = 0;
+                cleared.Add(root);
+            }
+            return cleared.Count == 0 ? "no word on the stack leads to an earlier game" : $"{cleared.Count} words zeroed: " + string.Join("; ", cleared);
+        }
+
+        // The root a walk from the stack's objects alone finds the earliest earlier game from, or null. In a method of its
+        // own, so what it holds is gone from the stack once it returns
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private string FindStackHold()
+        {
+            var stack = StackScan.MainThreadObjects(out _);
+            var current = Get<EventBus>();
+            var target = new WeakReference(SceneBuses.Select(w => w.Target).FirstOrDefault(t => t != null && !ReferenceEquals(t, current)));
+            if (!target.IsAlive) return null;
+            var walk = new HeapWalk(target, stack, Get<SingletonLifecycleService>()._singletonRepository.GetSingletons<object>().Append(current), "stackclear walk");
+            walk.Run();
+            return walk.FoundRoot;
+        }
+
+        // census mark's singletons of the game it was given in, held weakly with their types' names
+        private static readonly List<(WeakReference Ref, string Name)> CensusMarks = new List<(WeakReference, string)>();
+
+        // In a method of its own, so no local of the caller's frame holds one of them
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private int MarkCensus()
+        {
+            var bus = CurrentBus();
+            if (bus != null && !SceneBuses.Any(w => ReferenceEquals(w.Target, bus))) SceneBuses.Add(new WeakReference(bus));
+            CensusMarks.Clear();
+            foreach (var singleton in Get<SingletonLifecycleService>()._singletonRepository.GetSingletons<object>())
+            {
+                CensusMarks.Add((new WeakReference(singleton), singleton.GetType().Name));
+            }
+            return CensusMarks.Count;
+        }
+
+        // flushpool's and flushfinalizer's recursion: frames written all the way down
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static long Paint(int depth)
+        {
+            long a = depth, b = depth * 3, c = depth * 7, d = depth * 11;
+            return depth <= 0 ? a + b + c + d : Paint(depth - 1) + a + b + c + d;
+        }
+
+        // flushfinalizer's objects: each runs a recursion on the finalizer thread
+        private class DeepFinalizer
+        {
+            public static int Ran;
+            ~DeepFinalizer()
+            {
+                Paint(100);
+                System.Threading.Interlocked.Increment(ref Ran);
+            }
+        }
+
+        // This scene's event bus, or null where there's none to get: at the main menu every game seen counts as earlier
+        private EventBus CurrentBus()
+        {
+            try { return Get<EventBus>(); }
+            catch (Exception) { return null; }
+        }
+
+        // ordersdrop: EventOrderFix's entries for the registries of the earlier games still alive, taken out of both its
+        // tables. In a method of its own, so no local of the caller's frame holds an earlier game when scenes collects
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private int DropOrders()
+        {
+            var fix = HarmonyLib.AccessTools.TypeByName("BeaverBuddies.Fixes.EventOrderFix") ?? throw new Exception("no EventOrderFix");
+            var current = Get<EventBus>();
+            int dropped = 0;
+            foreach (string name in new[] { "Orders", "Unordered" })
+            {
+                object table = HarmonyLib.AccessTools.Field(fix, name).GetValue(null);
+                var remove = table.GetType().GetMethod("Remove");
+                foreach (var weak in SceneBuses)
+                {
+                    if (weak.Target is EventBus bus && !ReferenceEquals(bus, current) && (bool)remove.Invoke(table, new object[] { bus._subscriptions })) dropped++;
+                }
+            }
+            return dropped;
+        }
 
         // cwtcheck's keys, made in a method of their own so no local of the caller's frame holds one
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> ProbeTable = new();

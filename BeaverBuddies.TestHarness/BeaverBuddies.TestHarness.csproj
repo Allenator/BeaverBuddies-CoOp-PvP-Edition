@@ -15,6 +15,7 @@
     <RootNamespace>BeaverBuddies.DevTools</RootNamespace>
     <Description>BeaverBuddies' test harness</Description>
     <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Configurations>Debug;Release;Debug Steam;Release Steam</Configurations>
     <TimberbornTargetVersion>1.1</TimberbornTargetVersion>
     <VersionOutputPath>$(DocumentsPath)Timberborn\Mods\BeaverBuddies\version-$(TimberbornTargetVersion)\</VersionOutputPath>
