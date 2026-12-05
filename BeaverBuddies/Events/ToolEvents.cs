@@ -634,6 +634,14 @@ namespace BeaverBuddies.Events
             var building = GetBuilding(context, buildingName);
             if (building == null) return;
             var unlockingService = context.GetSingleton<BuildingUnlockingService>();
+            // Two players unlocking the same building at once: the second click would pay its science again. Not for
+            // buildings each player's profile unlocks once (their set differs between players), nor where a mod keeps
+            // unlocks per player (its hooks below decide what a second unlock means)
+            if (UnlocksToolsHere.Count == 0 && !building.HasSpec<UnlockableOnceSpec>() && unlockingService.Unlocked(building))
+            {
+                Plugin.Log($"Already unlocked: {buildingName}");
+                return;
+            }
             unlockingService.Unlock(building);
 
             // A mod can keep the tools locked for players who didn't unlock it
