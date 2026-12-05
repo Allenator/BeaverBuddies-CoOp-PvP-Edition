@@ -92,6 +92,18 @@ BeaverBuddies.Host.ConnectedClients,"Ожидание клиентов…
 BeaverBuddies.Host.DirectConnectClient,"Клиент прямого подключения",""
 BeaverBuddies.Host.StartGame,"Начать игру",""
 BeaverBuddies.Host.PlayOnSoon,"Игра продолжится со скоростью {0}, когда все вернутся.",""
+BeaverBuddies.Incremental.Message,"Timberborn ненадолго замирает каждый раз, когда очищает память, в большой колонии до секунды, а в совместной игре остановка хоста задерживает всех. Параметр запуска делает эти остановки в несколько раз короче.
+
+В Steam щёлкните правой кнопкой по Timberborn, выберите «Свойства» и вставьте в поле «Параметры запуска»:
+
+{0}
+
+Затем запустите игру заново. Эта подсказка исчезнет, когда параметр начнёт действовать.","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"Скопировать параметр",""
+BeaverBuddies.Incremental.Later,"Позже",""
+BeaverBuddies.Incremental.Never,"Больше не показывать",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"Показывать подсказку о параметре запуска",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"Показывает при следующем открытии главного меню подсказку о параметре запуска, который сокращает подвисания игры, пока параметр не используется.",""
 BeaverBuddies.Settings.FreeReplacedGames,"Освобождать память заменённой игры",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"Когда игра перезагружается в совместной игре (ресинхронизация, подключение игрока, запуск сохранённой игры хостом), заменённая игра может остаться в памяти, в большой колонии больше гигабайта. Если включено, эта игра разбирается так, что от неё почти ничего не остаётся. Отключайте, только если другой мод работает неправильно после перезагрузки.",""
 BeaverBuddies.Host.InviteFriends,"Пригласить друзей",""

@@ -92,6 +92,18 @@ BeaverBuddies.Host.ConnectedClients,"Müşterilerin bağlanması bekleniyor…
 BeaverBuddies.Host.DirectConnectClient,"Doğrudan Bağlantı İstemcisi",""
 BeaverBuddies.Host.StartGame,"Oyunu Başlat",""
 BeaverBuddies.Host.PlayOnSoon,"Herkes dönünce {0} hızında devam edilecek.",""
+BeaverBuddies.Incremental.Message,"Timberborn belleğini her temizlediğinde bir an durur; büyük bir kolonide bu bir saniyeye kadar çıkar ve ortak oyunda ev sahibinin duraklaması herkesi bekletir. Bir başlatma seçeneği bu duraklamaları birkaç kat kısaltır.
+
+Steam'de Timberborn'a sağ tıklayın, Özellikler'i seçin ve Başlatma Seçenekleri'ne şunu yapıştırın:
+
+{0}
+
+Ardından oyunu yeniden başlatın. Seçenek kullanılmaya başlayınca bu ipucu kaybolur.","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"Seçeneği kopyala",""
+BeaverBuddies.Incremental.Later,"Sonra",""
+BeaverBuddies.Incremental.Never,"Bir daha gösterme",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"Başlatma seçeneği ipucunu göster",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"Oyunun takılmalarını kısaltan başlatma seçeneğiyle ilgili ipucunu, seçenek kullanılmadığı sürece, ana menü bir sonraki açıldığında gösterir.",""
 BeaverBuddies.Settings.FreeReplacedGames,"Değiştirilen oyunun belleğini boşalt",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"Ortak oyunda oyun yeniden yüklendiğinde (yeniden eşitleme, bir oyuncunun katılması, ev sahibinin kayıtlı bir oyunu başlatması) yerini bıraktığı oyun bellekte kalabilir; büyük bir kolonide bir gigabayttan fazla. Açıkken o oyun parçalarına ayrılır ve neredeyse hiçbir şeyi kalmaz. Yalnızca başka bir mod yeniden yüklemeden sonra hatalı davranırsa kapatın.",""
 BeaverBuddies.Host.InviteFriends,"Arkadaşları Davet Et",""

@@ -92,6 +92,18 @@ BeaverBuddies.Host.ConnectedClients,"等待客户端连接…
 BeaverBuddies.Host.DirectConnectClient,"直接连接客户端",""
 BeaverBuddies.Host.StartGame,"开始游戏",""
 BeaverBuddies.Host.PlayOnSoon,"所有人回来后将以速度 {0} 继续。",""
+BeaverBuddies.Incremental.Message,"Timberborn 每次清理内存时都会停顿一下，大型聚落里最长可达一秒；在合作游戏中，主机一停顿，所有人都得等。使用一个启动选项可以把这些停顿缩短到几分之一。
+
+在 Steam 中右键点击 Timberborn，选择“属性”，在“启动选项”中粘贴：
+
+{0}
+
+然后重新启动游戏。选项生效后，这条提示就不再出现。","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"复制选项",""
+BeaverBuddies.Incremental.Later,"以后再说",""
+BeaverBuddies.Incremental.Never,"不再显示",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"显示启动选项提示",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"只要还没有使用能缩短游戏卡顿的启动选项，就在下次打开主菜单时显示相关提示。",""
 BeaverBuddies.Settings.FreeReplacedGames,"释放被替换游戏的内存",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"合作游戏中重新加载游戏后（重新同步、玩家加入、主机开始存档游戏），被替换的那局游戏可能留在内存里，大型聚落会超过 1 GB。开启后，会把那局游戏拆散，使其几乎不占内存。只有在其他模组在重新加载后出现异常时才关闭。",""
 BeaverBuddies.Host.InviteFriends,"邀请好友",""

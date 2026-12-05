@@ -92,6 +92,18 @@ BeaverBuddies.Host.ConnectedClients,"クライアントを待っています…
 BeaverBuddies.Host.DirectConnectClient,"ダイレクト接続クライアント",""
 BeaverBuddies.Host.StartGame,"ゲーム開始",""
 BeaverBuddies.Host.PlayOnSoon,"全員が戻ったら速度{0}で再開します。",""
+BeaverBuddies.Incremental.Message,"Timberbornはメモリを整理するたびに一瞬止まります。大きなコロニーでは最長で1秒ほどになり、協力プレイではホストが止まると全員が待たされます。起動オプションを使うと、この停止が数分の一に短くなります。
+
+SteamでTimberbornを右クリックして「プロパティ」を選び、「起動オプション」に次を貼り付けてください:
+
+{0}
+
+その後ゲームを起動し直してください。オプションが有効になると、このヒントは表示されなくなります。","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"オプションをコピー",""
+BeaverBuddies.Incremental.Later,"あとで",""
+BeaverBuddies.Incremental.Never,"今後表示しない",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"起動オプションのヒントを表示",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"ゲームの一時停止を短くする起動オプションのヒントを、オプションが使われていない間、次にメインメニューを開いたときに表示します。",""
 BeaverBuddies.Settings.FreeReplacedGames,"置き換えられたゲームのメモリを解放",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"協力プレイでゲームが再読み込みされると(再同期、プレイヤーの参加、ホストによるセーブデータの開始)、置き換えられたゲームがメモリに残ることがあり、大きなコロニーでは1ギガバイトを超えます。オンにすると、そのゲームを分解してほとんど残らないようにします。再読み込みの後にほかのModの動作がおかしくなる場合だけオフにしてください。",""
 BeaverBuddies.Host.InviteFriends,"フレンドを招待",""

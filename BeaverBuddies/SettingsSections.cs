@@ -50,6 +50,10 @@ namespace BeaverBuddies
 
         public readonly ModSetting<bool> ShowFirstTimerMessage = new(true, Described(nameof(ShowFirstTimerMessage)));
 
+        // The main menu's tip about the launch option that shortens the game's freezes (see Help.IncrementalNotice),
+        // shown while the option isn't in use; off once the player says not to show it again
+        public readonly ModSetting<bool> ShowIncrementalNotice = new(true, Described(nameof(ShowIncrementalNotice)));
+
         public YouSettings(ISettings settings, ModSettingsOwnerRegistry modSettingsOwnerRegistry, ModRepository modRepository) :
             base(settings, modSettingsOwnerRegistry, modRepository)
         {
@@ -63,6 +67,7 @@ namespace BeaverBuddies
             Add(PingPlayerName, nameof(PingPlayerName));
             Add(PreferredColor, nameof(PreferredColor));
             Add(ShowFirstTimerMessage, nameof(ShowFirstTimerMessage));
+            Add(ShowIncrementalNotice, nameof(ShowIncrementalNotice));
         }
 
         protected override void OnAfterLoad()

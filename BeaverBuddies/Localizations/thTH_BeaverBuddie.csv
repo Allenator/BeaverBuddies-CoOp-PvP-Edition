@@ -92,6 +92,18 @@ BeaverBuddies.Host.ConnectedClients,"กำลังรอลูกค้าเ�
 BeaverBuddies.Host.DirectConnectClient,"ไคลเอนต์เชื่อมต่อโดยตรง",""
 BeaverBuddies.Host.StartGame,"เริ่มเกม",""
 BeaverBuddies.Host.PlayOnSoon,"จะเล่นต่อที่ความเร็ว {0} เมื่อทุกคนกลับมา",""
+BeaverBuddies.Incremental.Message,"Timberborn จะหยุดชั่วครู่ทุกครั้งที่เคลียร์หน่วยความจำ นานสุดราวหนึ่งวินาทีในอาณานิคมขนาดใหญ่ และในเกมร่วมมือ การหยุดของโฮสต์จะทำให้ทุกคนต้องรอ ตัวเลือกการเปิดเกมช่วยให้การหยุดนี้สั้นลงหลายเท่า
+
+ใน Steam ให้คลิกขวาที่ Timberborn เลือก คุณสมบัติ แล้ววางข้อความนี้ในช่อง ตัวเลือกการเปิด:
+
+{0}
+
+จากนั้นเปิดเกมใหม่อีกครั้ง คำแนะนำนี้จะหายไปเมื่อตัวเลือกถูกใช้งานแล้ว","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"คัดลอกตัวเลือก",""
+BeaverBuddies.Incremental.Later,"ไว้ทีหลัง",""
+BeaverBuddies.Incremental.Never,"ไม่ต้องแสดงอีก",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"แสดงคำแนะนำเรื่องตัวเลือกการเปิดเกม",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"แสดงคำแนะนำเรื่องตัวเลือกการเปิดเกมที่ช่วยให้เกมค้างสั้นลง ในครั้งถัดไปที่เปิดเมนูหลัก ตราบใดที่ยังไม่ได้ใช้ตัวเลือกนั้น",""
 BeaverBuddies.Settings.FreeReplacedGames,"คืนหน่วยความจำของเกมที่ถูกแทนที่",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"เมื่อเกมโหลดใหม่ในเกมร่วมมือ (การซิงค์ใหม่ ผู้เล่นเข้าร่วม หรือโฮสต์เริ่มเกมที่บันทึกไว้) เกมที่ถูกแทนที่อาจค้างอยู่ในหน่วยความจำ มากกว่าหนึ่งกิกะไบต์ในอาณานิคมขนาดใหญ่ เมื่อเปิดไว้ เกมนั้นจะถูกแยกส่วนจนแทบไม่เหลืออะไร ปิดเฉพาะเมื่อม็อดอื่นทำงานผิดปกติหลังการโหลดใหม่",""
 BeaverBuddies.Host.InviteFriends,"เชิญเพื่อน",""

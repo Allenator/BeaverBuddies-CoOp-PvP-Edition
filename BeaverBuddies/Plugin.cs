@@ -127,6 +127,7 @@ namespace BeaverBuddies
             containerDefinition.Bind<BackgroundPlay>().AsSingleton();
             containerDefinition.Bind<Matchmaking.FriendsOnlyPanel>().AsSingleton();
             containerDefinition.Bind<FirstTimerService>().AsSingleton();
+            containerDefinition.Bind<IncrementalNotice>().AsSingleton();
             containerDefinition.Bind<StrayAddress>().AsSingleton();
             containerDefinition.Bind<ChangeLogService>().AsSingleton();
             containerDefinition.Bind<RegisteredLocalizationService>().AsSingleton();

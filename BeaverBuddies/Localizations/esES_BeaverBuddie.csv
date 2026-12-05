@@ -92,6 +92,18 @@ Clientes actualmente conectados:",""
 BeaverBuddies.Host.DirectConnectClient,"Cliente de conexión directa",""
 BeaverBuddies.Host.StartGame,"Iniciar juego",""
 BeaverBuddies.Host.PlayOnSoon,"Se seguirá a velocidad {0} en cuanto vuelvan todos.",""
+BeaverBuddies.Incremental.Message,"Timberborn se detiene un momento cada vez que limpia su memoria, hasta un segundo en una colonia grande, y en una partida cooperativa la parada del anfitrión detiene a todos. Una opción de lanzamiento hace esas paradas varias veces más cortas.
+
+En Steam, haz clic derecho en Timberborn, elige Propiedades y, en Parámetros de lanzamiento, pega:
+
+{0}
+
+Después vuelve a iniciar el juego. Este aviso desaparece cuando la opción está en uso.","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"Copiar la opción",""
+BeaverBuddies.Incremental.Later,"Más tarde",""
+BeaverBuddies.Incremental.Never,"No volver a mostrar",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"Mostrar el aviso de la opción de lanzamiento",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"Muestra, la próxima vez que se abra el menú principal, el aviso sobre la opción de lanzamiento que acorta los parones del juego, mientras la opción no esté en uso.",""
 BeaverBuddies.Settings.FreeReplacedGames,"Liberar la memoria de una partida sustituida",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"Cuando el juego se recarga en una partida cooperativa (una resincronización, un jugador que se une, un anfitrión que inicia una partida guardada), la partida sustituida puede quedarse en memoria, más de un gigabyte en una colonia grande. Con esto activado, esa partida se desmonta para que no quede casi nada. Desactívalo solo si otro mod falla tras una recarga.",""
 BeaverBuddies.Host.InviteFriends,"Invitar amigos",""

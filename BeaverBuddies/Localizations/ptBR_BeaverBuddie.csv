@@ -92,6 +92,18 @@ Clientes atualmente conectados:",""
 BeaverBuddies.Host.DirectConnectClient,"Cliente de conexão direta",""
 BeaverBuddies.Host.StartGame,"Iniciar jogo",""
 BeaverBuddies.Host.PlayOnSoon,"Continuando na velocidade {0} assim que todos voltarem.",""
+BeaverBuddies.Incremental.Message,"O Timberborn para por um instante sempre que limpa a memória, até um segundo em uma colônia grande, e em um jogo cooperativo a parada do anfitrião segura todo mundo. Uma opção de inicialização deixa essas paradas várias vezes mais curtas.
+
+No Steam, clique com o botão direito em Timberborn, escolha Propriedades e, em Opções de inicialização, cole:
+
+{0}
+
+Depois inicie o jogo de novo. Esta dica some quando a opção estiver em uso.","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"Copiar a opção",""
+BeaverBuddies.Incremental.Later,"Depois",""
+BeaverBuddies.Incremental.Never,"Não mostrar de novo",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"Mostrar a dica da opção de inicialização",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"Mostra, na próxima vez que o menu principal abrir, a dica sobre a opção de inicialização que encurta as travadas do jogo, enquanto a opção não estiver em uso.",""
 BeaverBuddies.Settings.FreeReplacedGames,"Liberar a memória de um jogo substituído",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"Quando o jogo recarrega em um jogo cooperativo (uma ressincronização, um jogador entrando, um anfitrião iniciando um jogo salvo), o jogo substituído pode ficar na memória, mais de um gigabyte em uma colônia grande. Com isto ligado, esse jogo é desmontado para que quase nada dele fique. Desligue apenas se outro mod se comportar mal depois de uma recarga.",""
 BeaverBuddies.Host.InviteFriends,"Convidar amigos",""

@@ -92,6 +92,18 @@ Currently connected clients:",""
 BeaverBuddies.Host.DirectConnectClient,"Direct Connect Client",""
 BeaverBuddies.Host.StartGame,"Start Game",""
 BeaverBuddies.Host.PlayOnSoon,"Playing on at speed {0} once everyone is back.",""
+BeaverBuddies.Incremental.Message,"Timberborn stops for a moment each time it clears out its memory, up to a second in a big colony, and in a co-op game the host's stop holds up everyone. A launch option makes these stops several times shorter.
+
+In Steam, right-click Timberborn, pick Properties, and under Launch Options paste:
+
+{0}
+
+Then start the game again. This tip goes away once the option is in use.","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"Copy the option",""
+BeaverBuddies.Incremental.Later,"Later",""
+BeaverBuddies.Incremental.Never,"Don't show again",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"Show the launch option tip",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"Shows the tip about the launch option that shortens the game's freezes, the next time the main menu opens, for as long as the option isn't in use.",""
 BeaverBuddies.Settings.FreeReplacedGames,"Free a replaced game's memory",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"After the game reloads in a co-op game (a resync, a player joining, a host starting a saved game), the game it replaced can stay in memory, over a gigabyte in a big colony. With this on, that game is taken apart so that almost none of it stays. Turn it off only if another mod misbehaves after a reload.",""
 BeaverBuddies.Host.InviteFriends,"Invite Friends",""

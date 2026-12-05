@@ -92,6 +92,18 @@ Client attualmente connessi:",""
 BeaverBuddies.Host.DirectConnectClient,"Client connessione diretta",""
 BeaverBuddies.Host.StartGame,"Avvia partita",""
 BeaverBuddies.Host.PlayOnSoon,"Si riprende a velocità {0} appena tutti sono tornati.",""
+BeaverBuddies.Incremental.Message,"Timberborn si ferma un istante ogni volta che ripulisce la memoria, fino a un secondo in una colonia grande, e in una partita co-op la sosta dell'host ferma tutti. Un'opzione di avvio rende queste soste parecchie volte più brevi.
+
+In Steam, fai clic destro su Timberborn, scegli Proprietà e in Opzioni di avvio incolla:
+
+{0}
+
+Poi riavvia il gioco. Questo suggerimento sparisce quando l'opzione è in uso.","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"Copia l'opzione",""
+BeaverBuddies.Incremental.Later,"Più tardi",""
+BeaverBuddies.Incremental.Never,"Non mostrare più",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"Mostra il suggerimento sull'opzione di avvio",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"Mostra, alla prossima apertura del menu principale, il suggerimento sull'opzione di avvio che accorcia i blocchi del gioco, finché l'opzione non è in uso.",""
 BeaverBuddies.Settings.FreeReplacedGames,"Libera la memoria di una partita sostituita",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"Quando il gioco si ricarica in una partita co-op (una risincronizzazione, un giocatore che entra, un host che avvia una partita salvata), la partita sostituita può restare in memoria, oltre un gigabyte in una colonia grande. Con questa opzione quella partita viene smontata, così non ne resta quasi nulla. Disattivala solo se un altro mod si comporta male dopo un ricaricamento.",""
 BeaverBuddies.Host.InviteFriends,"Invita amici",""

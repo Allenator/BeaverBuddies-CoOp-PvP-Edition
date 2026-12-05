@@ -92,6 +92,18 @@ Derzeit verbundene Clients:",""
 BeaverBuddies.Host.DirectConnectClient,"Direkt‑Connect‑Client",""
 BeaverBuddies.Host.StartGame,"Spiel starten",""
 BeaverBuddies.Host.PlayOnSoon,"Weiter mit Geschwindigkeit {0}, sobald alle zurück sind.",""
+BeaverBuddies.Incremental.Message,"Timberborn hält jedes Mal kurz an, wenn es seinen Speicher aufräumt, in einer großen Kolonie bis zu einer Sekunde, und in einem Koop-Spiel hält der Stopp des Hosts alle auf. Eine Startoption macht diese Stopps um ein Mehrfaches kürzer.
+
+Klicke in Steam mit der rechten Maustaste auf Timberborn, wähle Eigenschaften und füge unter Startoptionen ein:
+
+{0}
+
+Starte das Spiel danach neu. Dieser Hinweis verschwindet, sobald die Option verwendet wird.","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"Option kopieren",""
+BeaverBuddies.Incremental.Later,"Später",""
+BeaverBuddies.Incremental.Never,"Nicht mehr anzeigen",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"Hinweis zur Startoption anzeigen",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"Zeigt beim nächsten Öffnen des Hauptmenüs den Hinweis zur Startoption, die die Ruckler des Spiels verkürzt, solange die Option nicht verwendet wird.",""
 BeaverBuddies.Settings.FreeReplacedGames,"Speicher eines ersetzten Spiels freigeben",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"Wenn das Spiel in einem Koop-Spiel neu geladen wird (eine Resynchronisation, ein Beitritt, der Start eines gespeicherten Spiels durch den Host), kann das ersetzte Spiel im Speicher bleiben, in einer großen Kolonie über ein Gigabyte. Ist dies an, wird dieses Spiel zerlegt, sodass fast nichts davon bleibt. Schalte es nur aus, wenn sich ein anderer Mod nach einem Neuladen falsch verhält.",""
 BeaverBuddies.Host.InviteFriends,"Freunde einladen",""

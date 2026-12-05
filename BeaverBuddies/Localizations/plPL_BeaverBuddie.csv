@@ -92,6 +92,18 @@ Obecnie połączeni klienci:",""
 BeaverBuddies.Host.DirectConnectClient,"Klient połączenia bezpośredniego",""
 BeaverBuddies.Host.StartGame,"Rozpocznij grę",""
 BeaverBuddies.Host.PlayOnSoon,"Gra ruszy z prędkością {0}, gdy wszyscy wrócą.",""
+BeaverBuddies.Incremental.Message,"Timberborn zatrzymuje się na chwilę za każdym razem, gdy porządkuje pamięć, w dużej kolonii nawet na sekundę, a w grze kooperacyjnej postój hosta wstrzymuje wszystkich. Opcja uruchamiania skraca te postoje kilkakrotnie.
+
+W Steamie kliknij Timberborn prawym przyciskiem, wybierz Właściwości i w polu Opcje uruchamiania wklej:
+
+{0}
+
+Następnie uruchom grę ponownie. Ta wskazówka zniknie, gdy opcja będzie używana.","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"Kopiuj opcję",""
+BeaverBuddies.Incremental.Later,"Później",""
+BeaverBuddies.Incremental.Never,"Nie pokazuj ponownie",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"Pokaż wskazówkę o opcji uruchamiania",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"Pokazuje przy następnym otwarciu menu głównego wskazówkę o opcji uruchamiania, która skraca przycięcia gry, dopóki opcja nie jest używana.",""
 BeaverBuddies.Settings.FreeReplacedGames,"Zwalniaj pamięć zastąpionej gry",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"Gdy gra wczytuje się ponownie w grze kooperacyjnej (resynchronizacja, dołączenie gracza, uruchomienie zapisanej gry przez hosta), zastąpiona gra może zostać w pamięci, w dużej kolonii ponad gigabajt. Po włączeniu ta gra jest rozbierana, tak że prawie nic z niej nie zostaje. Wyłącz tylko wtedy, gdy inny mod działa źle po ponownym wczytaniu.",""
 BeaverBuddies.Host.InviteFriends,"Zaproś znajomych",""

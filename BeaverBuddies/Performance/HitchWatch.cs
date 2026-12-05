@@ -202,7 +202,7 @@ namespace BeaverBuddies.Performance
             Plugin.Log($"[Pace] {seconds:F0} s to tick {replay.TicksSinceLoad}: {(replay.TicksSinceLoad - _liveTicks) / seconds:F1} ticks a second " +
                 $"at speed {replay.TargetSpeed} (time scale {UnityEngine.Time.timeScale:F2}), {_liveFrames} frames, avg {_liveSum / _liveFrames:F1} ms, " +
                 $"95% under {under} ms, max {_liveMax:F0} ms, {_liveUnfocused} unfocused, " +
-                $"{GC.CollectionCount(0) - _liveGcs} collections, heap {GC.GetTotalMemory(false) >> 20} MB");
+                $"{GC.CollectionCount(0) - _liveGcs} collections{(UnityEngine.Scripting.GarbageCollector.isIncremental ? " in slices" : "")}, heap {GC.GetTotalMemory(false) >> 20} MB");
             _liveStart = 0;
         }
 

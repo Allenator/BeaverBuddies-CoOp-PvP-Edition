@@ -92,6 +92,18 @@ Clients actuellement connectés :",""
 BeaverBuddies.Host.DirectConnectClient,"Client de connexion directe",""
 BeaverBuddies.Host.StartGame,"Démarrer la partie",""
 BeaverBuddies.Host.PlayOnSoon,"Reprise à la vitesse {0} dès que tout le monde sera revenu.",""
+BeaverBuddies.Incremental.Message,"Timberborn s'arrête un instant chaque fois qu'il nettoie sa mémoire, jusqu'à une seconde dans une grande colonie, et dans une partie en coop l'arrêt de l'hôte retient tout le monde. Une option de lancement rend ces arrêts plusieurs fois plus courts.
+
+Dans Steam, faites un clic droit sur Timberborn, choisissez Propriétés et collez dans Options de lancement :
+
+{0}
+
+Relancez ensuite le jeu. Ce conseil disparaît une fois l'option utilisée.","Shown at the main menu while incremental garbage collection is off; {0} is the launch option to paste"
+BeaverBuddies.Incremental.Copy,"Copier l'option",""
+BeaverBuddies.Incremental.Later,"Plus tard",""
+BeaverBuddies.Incremental.Never,"Ne plus afficher",""
+BeaverBuddies.Settings.ShowIncrementalNotice,"Afficher le conseil sur l'option de lancement",""
+BeaverBuddies.Settings.ShowIncrementalNotice.Tooltip,"Affiche, à la prochaine ouverture du menu principal, le conseil sur l'option de lancement qui raccourcit les arrêts du jeu, tant que l'option n'est pas utilisée.",""
 BeaverBuddies.Settings.FreeReplacedGames,"Libérer la mémoire d'une partie remplacée",""
 BeaverBuddies.Settings.FreeReplacedGames.Tooltip,"Quand le jeu se recharge dans une partie en coop (une resynchronisation, l'arrivée d'un joueur, le lancement d'une partie sauvegardée par l'hôte), la partie remplacée peut rester en mémoire, plus d'un gigaoctet dans une grande colonie. Avec cette option, cette partie est démontée pour qu'il n'en reste presque rien. Ne la désactivez que si un autre mod se comporte mal après un rechargement.",""
 BeaverBuddies.Host.InviteFriends,"Inviter des amis",""
