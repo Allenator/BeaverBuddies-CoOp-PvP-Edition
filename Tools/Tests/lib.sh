@@ -369,15 +369,35 @@ bb_pid() {
     done
 }
 
+# bb_osa <script>: osascript with a 5 s limit (returns 2 past it). System Events that doesn't answer, behind a
+# permission prompt nobody sees, say, would otherwise hold a run for good
+bb_osa() {
+    local out pid i rc
+    out=$(mktemp "${TMPDIR:-/tmp}/bb-osa.XXXXXX") || return 1
+    osascript -e "$1" > "$out" 2>/dev/null &
+    pid=$!
+    for ((i = 0; i < 50; i++)); do kill -0 $pid 2>/dev/null || break; sleep 0.1; done
+    if kill -0 $pid 2>/dev/null; then
+        kill $pid 2>/dev/null; wait $pid 2>/dev/null
+        [ -f "${out:?}" ] && rm -- "$out"
+        return 2
+    fi
+    wait $pid; rc=$?
+    cat "$out"
+    [ -f "${out:?}" ] && rm -- "$out"
+    return $rc
+}
+
 # The guest's window put right above the host's, which stays wherever it is unless there's no
 # room above it: then the host's goes down to make some, under the menu bar. Through macOS,
-# which knows where the windows are (the game reports 0,0)
+# which knows where the windows are (the game reports 0,0). Left where they are when macOS doesn't answer
 bb_stack_windows() {
-    local host client at i
+    local host client at i rc
     host=$(bb_pid host); client=$(bb_pid client)
     [ -n "$host" ] && [ -n "$client" ] || return 0
     for i in 1 2 3 4 5 6 7 8 9 10; do
-        at=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $host) to get (position of window 1) & (size of window 1)" 2>/dev/null)
+        at=$(bb_osa "tell application \"System Events\" to tell (first process whose unix id is $host) to get (position of window 1) & (size of window 1)"); rc=$?
+        [ $rc -eq 2 ] && { echo "  (the windows weren't stacked: System Events didn't answer)"; return 0; }
         [ -n "$at" ] && break
         sleep 0.5
     done
@@ -386,9 +406,9 @@ bb_stack_windows() {
     local top=25
     if [ $((y - h)) -lt $top ]; then
         y=$((top + h))
-        osascript -e "tell application \"System Events\" to tell (first process whose unix id is $host) to set position of window 1 to {$x, $y}" >/dev/null 2>&1 || true
+        bb_osa "tell application \"System Events\" to tell (first process whose unix id is $host) to set position of window 1 to {$x, $y}" >/dev/null || true
     fi
-    osascript -e "tell application \"System Events\" to tell (first process whose unix id is $client) to set position of window 1 to {$x, $((y - h))}" >/dev/null 2>&1 || true
+    bb_osa "tell application \"System Events\" to tell (first process whose unix id is $client) to set position of window 1 to {$x, $((y - h))}" >/dev/null || true
 }
 
 # bb_open <instance>: starts a copy without waiting for it, so two can load side by side
@@ -408,14 +428,24 @@ bb_open() {
     pauses="BB_PAUSES_$upper"; pauses=${!pauses:-}
     hide="BB_HIDE_CUSTOM_$upper"; hide=${!hide:-}
     arch="BB_ARCH_$upper"; arch=${!arch:-}
+    # BB_GAME_ENV, and BB_GAME_ENV_HOST and so on by the copy's name: NAME=value words handed to the game's process as they
+    # are, for what the game's runtime reads at startup (Boehm's GC_PRINT_STATS and GC_LOG_FILE, say)
+    local extra word env=()
+    extra="BB_GAME_ENV_$upper"; extra="${BB_GAME_ENV:-} ${!extra:-}"
+    for word in $extra; do env+=(--env "$word"); done
     bb_home_prepare
+    # BB_GAME_ARGS: more launch arguments, as words, the way Steam's launch options hand them to the game
+    # -ApplePersistenceIgnoreState: after a copy that crashed as it started, macOS asks the next one whether to reopen its
+    # windows, in a dialog nothing here can answer, and that copy never reaches the main menu
     open -g -n ${arch:+--arch "$arch"} -a "$BB_GAME" --env SteamAppId=1062090 --env SteamGameId=1062090 --env BB_INSTANCE="$inst" --env HOME="$BB_HOME" \
         ${BB_RTC_CODE:+--env BB_RTC_CODE="$BB_RTC_CODE"} \
         ${fake:+--env BB_FAKE_BUILD="$fake"} ${strict:+--env BB_STRICT="$strict"} ${pauses:+--env BB_PAUSES="$pauses"} \
         ${hide:+--env BB_HIDE_CUSTOM_FILES="$hide"} \
         ${BB_HITCH_MS:+--env BB_HITCH_MS="$BB_HITCH_MS"} ${BB_PACE_SECONDS:+--env BB_PACE_SECONDS="$BB_PACE_SECONDS"} ${BB_TICKLOG_LIVE:+--env BB_TICKLOG_LIVE=1} ${BB_DIGEST_OFF:+--env BB_DIGEST_OFF=1} ${BB_SIM_STEAM_CLOSE:+--env BB_SIM_STEAM_CLOSE=1} ${BB_SILENT_FIRST:+--env BB_SILENT_FIRST=1} ${BB_SLOW_JOIN_SAVE:+--env BB_SLOW_JOIN_SAVE="$BB_SLOW_JOIN_SAVE"} ${BB_SAVE_TIMING:+--env BB_SAVE_TIMING=1} ${BB_NAV_AUDIT:+--env BB_NAV_AUDIT=1} \
         ${BB_LEAK_ROOTS:+--env BB_LEAK_ROOTS="$BB_LEAK_ROOTS"} ${BB_LEAK_SIZES:+--env BB_LEAK_SIZES=1} ${BB_LEAK_WALK:+--env BB_LEAK_WALK=1} \
-        --args -skipModManager -logFile "$(bb_log "$inst")" -screen-fullscreen 0 -screen-width ${BB_RES_W:-1400} -screen-height ${BB_RES_H:-880}
+        ${env[@]+"${env[@]}"} \
+        --args -skipModManager -logFile "$(bb_log "$inst")" -screen-fullscreen 0 -screen-width ${BB_RES_W:-1400} -screen-height ${BB_RES_H:-880} \
+        -ApplePersistenceIgnoreState YES ${BB_GAME_ARGS:-}
 }
 
 # Whether the player's own Timberborn is running (not one of the test copies)
@@ -561,13 +591,49 @@ host_saved_game() {
         sleep 3
         send host "$4"
     fi
-    send client "joinmatch ${3:-Folktails}"
+    send client "joinmatch ${3:-Folktails} ${BB_JOIN_ADDRESS:-}"
     wait_for client "waiting in its lobby" 400 || { HOSTED_WHY="the guest never waited in the lobby"; return 1; }
     loads=$(grep -ac "Load time" "$(bb_log host)")
-    send host "click ConfirmButton"
+    # Start pressed before the host has heard that its guest is in the lobby does nothing: pressed again, a few times,
+    # until the guest hears that the host is starting
+    for ((i = 0; i < 6; i++)); do
+        send host "click ConfirmButton"
+        wait_for client "The host is starting the game" 8 && break
+    done
     for ((i = 0; i < 300; i++)); do [ "$(grep -ac "Load time" "$(bb_log host)")" -gt "$loads" ] && break; sleep 1; done
     [ "$(grep -ac "Load time" "$(bb_log host)")" -gt "$loads" ] || { HOSTED_WHY="Start never loaded the save again"; return 1; }
     wait_for client "leaving its lobby" 120 || { HOSTED_WHY="the guest's lobby never closed"; return 1; }
+}
+
+# ---- Retention trials ------------------------------------------------------------
+
+# gc_inuse <collector log> <collection>: the live heap in MB as the collector itself marked it at that collection, from
+# its own log (a copy launched with GC_PRINT_STATS=1 and GC_LOG_FILE in BB_GAME_ENV_<COPY>):
+# "In-use heap: 72% (1312048 KiB pointers + 686066 KiB other)" after "--> Marking for collection #<n> "
+gc_inuse() {
+    [ -f "$1" ] && [ -n "$2" ] || return 0
+    awk -v n="$2" '$0 ~ "--> Marking for collection #" n " " { on = 1 } on && /In-use heap:/ {
+        gsub(/[()]/, ""); print int(($4 + $8) / 1024); exit }' "$1"
+}
+
+# retain_check <instance> [collector log]: how many earlier games that copy has alive after full collections (scenes;
+# BB_DEEP=1, scenes deep: five rounds of collecting and finalizing first), and its heap. Sets RC_KEPT, RC_EARLIER,
+# RC_ALIVE (which ones, numbered from 1 in the order scenes first saw them), RC_MB (heap's collected size),
+# RC_COUNT (collections so far), RC_INUSE (the collector's own figure, with its log) and RC_LINE (scenes' answer)
+retain_check() {
+    local log n h i
+    log=$(bb_log "$1")
+    n=$(grep -ac "\[Test\] scenes:" "$log")
+    send "$1" "scenes${BB_DEEP:+ deep}"
+    for ((i = 0; i < 120; i++)); do [ "$(grep -ac "\[Test\] scenes:" "$log")" -gt "$n" ] && break; sleep 0.5; done
+    RC_LINE=$(grep -a "\[Test\] scenes:" "$log" | tail -1 | sed -E 's/.*\[Test\] scenes: //')
+    h=$(said "$1" heap)
+    RC_KEPT=$(echo "$RC_LINE" | sed -nE 's/^([0-9]+) of.*/\1/p')
+    RC_EARLIER=$(echo "$RC_LINE" | sed -nE 's/^[0-9]+ of ([0-9]+).*/\1/p')
+    RC_ALIVE=$(echo "$RC_LINE" | sed -nE 's/.*\[alive: ([0-9 ]*)\].*/\1/p')
+    RC_MB=$(echo "$h" | sed -nE 's/^collected ([0-9]+) MB.*/\1/p')
+    RC_COUNT=$(echo "$h" | sed -nE 's/.* ([0-9]+) collections.*/\1/p')
+    RC_INUSE=$(gc_inuse "${2:-}" "$RC_COUNT")
 }
 
 # ---- Asking the game ------------------------------------------------------------
